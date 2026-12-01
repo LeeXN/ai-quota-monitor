@@ -1,0 +1,10 @@
+/dist/
+*.exe
+/config.json
+/config.jsonc
+*.settings.json
+*.widget.json
+*.agy/
+auth.json
+.env
+.env.*

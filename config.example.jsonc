@@ -1,0 +1,61 @@
+{
+  // 采集源、接口和响应映射在此定义。桌面端“设置”会在同目录保存个人选项。
+  // 本地桌面服务监听地址（端口设为 0 表示自动分配空闲端口）
+  "listen_addr": "127.0.0.1:18420",
+  // 自动刷新周期（秒）
+  "refresh_interval_sec": 600,
+  // 单个订阅源请求超时（秒）
+  "timeout_sec": 15,
+  // 剩余额度低于该百分比时显示橙色预警
+  "warn_below_pct": 20,
+  // 可选全局代理，如 "http://127.0.0.1:7890"；留空则自动遵循系统 HTTP_PROXY/HTTPS_PROXY
+  "proxy_url": "",
+  "theme": "dark",
+
+  "providers": [
+    {
+      "id": "google-gemini",
+      "name": "Google Gemini 桌面版",
+      "type": "gemini_desktop",
+      "category": "Google",
+      "enabled": true,
+      "link_url": "https://gemini.google.com/usage"
+    },
+    {
+      "id": "google-antigravity",
+      "name": "Google Antigravity",
+      "type": "antigravity",
+      "category": "Google",
+      "enabled": true,
+      "link_url": "https://antigravity.google/"
+    },
+    {
+      "id": "openai-codex",
+      "name": "OpenAI GPT Codex",
+      "type": "openai_codex",
+      "endpoint": "https://chatgpt.com/backend-api/wham/usage",
+      "reset_credits_endpoint": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits",
+      "category": "OpenAI",
+      "enabled": true,
+      "link_url": "https://chatgpt.com/codex/settings/usage",
+      "auth": {
+        "token_env": "CODEX_ACCESS_TOKEN"
+      },
+      "check_reset_credits": true
+    },
+    {
+      "id": "claude-code",
+      "name": "Anthropic Claude Code",
+      "type": "claude_code",
+      "endpoint": "https://api.anthropic.com/api/oauth/usage",
+      "category": "Anthropic",
+      "enabled": false,
+      "link_url": "https://claude.ai/settings/usage",
+      "auth": {
+        "cred_file": "~/.claude/.credentials.json",
+        "token_env": "CLAUDE_OAUTH_TOKEN"
+      }
+    }
+
+  ]
+}

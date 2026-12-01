@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>额度监控</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <div>
+        <h1>额度监控</h1>
+        <p class="muted update-line" id="update-line" role="status">正在读取额度…</p>
+      </div>
+      <div class="actions">
+        <button id="refresh" type="button" disabled>刷新</button>
+        <button id="settings" type="button" class="primary">设置</button>
+      </div>
+    </header>
+
+    <p id="page-error" class="notice" role="alert" hidden></p>
+    <div id="board" hidden>
+      <section class="dashboard-section" aria-label="订阅额度">
+        <h2 class="section-title">订阅额度</h2>
+        <div class="board">
+          <div class="board-head" aria-hidden="true"><span>采集源</span><span>剩余额度</span></div>
+          <ul id="quota-list" class="quota-list"></ul>
+        </div>
+      </section>
+      <section class="dashboard-section" aria-label="API 余额">
+        <h2 class="section-title">API 余额</h2>
+        <div class="board">
+          <div class="board-head" aria-hidden="true"><span>采集源</span><span>可用余额</span></div>
+          <ul id="balance-list" class="quota-list"></ul>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <header class="dialog-header">
+      <h2 id="settings-title">设置</h2>
+      <button id="close-settings" class="icon-button" type="button" aria-label="关闭设置">×</button>
+    </header>
+    <nav class="settings-tabs" aria-label="设置分类">
+      <button type="button" data-pane="sources" aria-controls="sources-pane" aria-pressed="true">采集源</button>
+      <button type="button" data-pane="general" aria-controls="general-pane" aria-pressed="false">通用</button>
+    </nav>
+    <form id="settings-form" novalidate>
+      <div class="dialog-body">
+        <p id="settings-error" class="notice" role="alert" hidden></p>
+        <p id="settings-loading" class="muted" role="status">正在读取设置…</p>
+
+        <section id="sources-pane" aria-label="采集源" hidden>
+          <div class="plan-heading">
+            <p class="hint">配置订阅额度和 API 余额采集源。</p>
+            <button id="add-plan" type="button">添加采集源</button>
+          </div>
+          <div id="source-list" class="source-list"></div>
+          <div class="definition">
+            <div>
+              <strong>采集定义文件</strong>
+              <code id="definition-path"></code>
+              <p class="hint">修改接口地址、请求方式或字段映射后，点击重新读取。</p>
+            </div>
+            <button id="reload" type="button">重新读取</button>
+          </div>
+        </section>
+
+        <section id="general-pane" aria-label="通用" hidden>
+          <div class="field-grid">
+            <label class="field full-width">
+              <span>全局代理地址</span>
+              <input name="proxy_url" type="text" placeholder="例如 http://127.0.0.1:7890" spellcheck="false">
+              <small class="hint">支持 HTTP、HTTPS 和 SOCKS5，留空时使用 HTTP_PROXY / HTTPS_PROXY 环境变量。</small>
+            </label>
+            <div class="field">
+              <label for="refresh-period">自动刷新间隔</label>
+              <div class="interval-controls">
+                <input id="refresh-period" name="refresh_interval_sec" type="number" min="1" step="1" required>
+                <select id="refresh-unit" aria-label="刷新间隔单位">
+                  <option value="60">分钟</option>
+                  <option value="1">秒</option>
+                </select>
+              </div>
+              <small class="hint">默认 10 分钟，保存后生效。</small>
+            </div>
+            <label class="field">
+              <span>请求超时（秒）</span>
+              <input name="timeout_sec" type="number" min="1" required>
+            </label>
+            <label class="field">
+              <span>低额度提醒（%）</span>
+              <input name="warn_below_pct" type="number" max="100" step="any" required>
+            </label>
+            <label class="field">
+              <span>界面主题</span>
+              <select name="theme">
+                <option value="system">跟随系统</option>
+                <option value="light">浅色</option>
+                <option value="dark">深色</option>
+              </select>
+            </label>
+          </div>
+          <details class="advanced">
+            <summary>启动选项</summary>
+            <p class="hint">以下设置在下次启动时生效。</p>
+            <div class="field-grid">
+              <label class="field">
+                <span>监听地址</span>
+                <input name="listen_addr" type="text" required spellcheck="false" placeholder="127.0.0.1:18420">
+              </label>
+              <label class="checkbox-field">
+                <input name="open_browser" type="checkbox">
+                <span>启动时打开窗口</span>
+              </label>
+            </div>
+          </details>
+        </section>
+      </div>
+      <footer class="dialog-footer">
+        <button id="cancel-settings" type="button">取消</button>
+        <button id="save-settings" type="submit" class="primary" disabled>保存并刷新</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="plan-dialog" aria-labelledby="plan-title">
+    <header class="dialog-header">
+      <h2 id="plan-title">添加采集源</h2>
+      <button id="close-plan" class="icon-button" type="button" aria-label="关闭采集源编辑">×</button>
+    </header>
+    <form id="plan-form">
+      <div class="dialog-body">
+        <p id="plan-error" class="notice" role="alert" hidden></p>
+        <div class="field-grid">
+          <label class="field">
+            <span>名称</span>
+            <input name="name" required placeholder="例如 OpenCode 或火山方舟">
+          </label>
+          <label class="field">
+            <span>采集类型</span>
+            <select name="display_type">
+              <option value="quota">订阅额度</option>
+              <option value="balance">API 余额</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>请求方式</span>
+            <select name="method"><option>GET</option><option>POST</option></select>
+          </label>
+          <label class="field full-width">
+            <span>接口地址</span>
+            <input name="url" type="url" required placeholder="https://..." spellcheck="false">
+            <small class="hint">填写服务商或自建网关提供的实际查询接口。</small>
+          </label>
+          <label class="field full-width" id="plan-body-field" hidden>
+            <span>请求正文（JSON，可选）</span>
+            <textarea name="body" rows="3" spellcheck="false" placeholder="{}"></textarea>
+          </label>
+          <label class="field">
+            <span>认证方式</span>
+            <select name="auth_mode">
+              <option value="bearer">Bearer Token</option>
+              <option value="header">自定义请求头</option>
+              <option value="query">查询参数</option>
+              <option value="none">无需认证</option>
+            </select>
+          </label>
+          <label class="field" id="plan-auth-name-field" hidden>
+            <span>请求头或参数名称</span>
+            <input name="auth_name" spellcheck="false">
+          </label>
+          <label class="field full-width" id="plan-token-field">
+            <span>Token</span>
+            <input name="token" type="password" autocomplete="off" placeholder="可选">
+          </label>
+        </div>
+        <div id="quota-fields">
+          <div class="plan-window-header">
+            <strong>额度字段</strong>
+            <button type="button" id="add-window">添加额度字段</button>
+          </div>
+          <p class="hint">填写接口返回 JSON 中的字段路径，例如 data.remaining_percent。</p>
+          <div id="plan-windows"></div>
+        </div>
+        <div id="balance-fields" hidden>
+          <div class="plan-window-header">
+            <strong>余额字段</strong>
+            <button type="button" id="add-balance">添加余额字段</button>
+          </div>
+          <p class="hint">填写账户可用金额在返回 JSON 中的字段路径，例如 data.balance。</p>
+          <div id="plan-balances"></div>
+        </div>
+      </div>
+      <footer class="dialog-footer">
+        <button type="button" id="cancel-plan">取消</button>
+        <button type="submit" class="primary" id="save-plan">保存</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="details-dialog" aria-labelledby="details-title">
+    <header class="dialog-header">
+      <h2 id="details-title"></h2>
+      <button id="close-details" class="icon-button" type="button" aria-label="关闭详情">×</button>
+    </header>
+    <div id="details-body" class="dialog-body"></div>
+    <footer id="details-actions" class="dialog-footer"></footer>
+  </dialog>
+</body>
+</html>
