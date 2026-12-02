@@ -151,7 +151,7 @@ func main() {
 		}
 	}()
 
-	// A native Windows widget owns the tray and keeps refreshing without a browser.
+	// A native desktop widget (Windows / Linux GTK3) keeps refreshing without a browser.
 	stopCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if !*noBrowser && desktop.SupportsWidget() {

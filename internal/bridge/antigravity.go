@@ -133,31 +133,40 @@ func saveAntigravity(r AntigravityReading) error {
 }
 
 func AntigravityReadings() ([]AntigravityReading, error) {
-	dir, err := dataDir()
+	dirs, err := dataDirs()
 	if err != nil {
 		return nil, err
 	}
-	dir = filepath.Join(dir, "antigravity-readings")
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var result []AntigravityReading
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+	byID := map[string]AntigravityReading{}
+	for _, base := range dirs {
+		dir := filepath.Join(base, "antigravity-readings")
+		entries, err := os.ReadDir(dir)
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
-		if err != nil || len(data) > 16384 {
+		if err != nil {
 			continue
 		}
-		var r AntigravityReading
-		if json.Unmarshal(data, &r) == nil && r.Validate(time.Now()) == nil {
-			result = append(result, r)
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+			if err != nil || len(data) > 16384 {
+				continue
+			}
+			var r AntigravityReading
+			if json.Unmarshal(data, &r) == nil && r.Validate(time.Now()) == nil {
+				id := r.ID()
+				if prev, ok := byID[id]; !ok || r.ObservedAt > prev.ObservedAt {
+					byID[id] = r
+				}
+			}
 		}
+	}
+	result := make([]AntigravityReading, 0, len(byID))
+	for _, r := range byID {
+		result = append(result, r)
 	}
 	sort.SliceStable(result, func(i, j int) bool { return result[i].ObservedAt > result[j].ObservedAt })
 	return result, nil

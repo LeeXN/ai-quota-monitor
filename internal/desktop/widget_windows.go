@@ -34,6 +34,8 @@ var (
 	postMessage                = user32.NewProc("PostMessageW")
 	postQuitMessage            = user32.NewProc("PostQuitMessage")
 	loadIcon                   = user32.NewProc("LoadIconW")
+	createIconFromResourceEx   = user32.NewProc("CreateIconFromResourceEx")
+	destroyIcon                = user32.NewProc("DestroyIcon")
 	loadCursor                 = user32.NewProc("LoadCursorW")
 	setTimer                   = user32.NewProc("SetTimer")
 	beginPaint                 = user32.NewProc("BeginPaint")
@@ -177,6 +179,26 @@ func SupportsWidget() bool { return true }
 
 func wide(value string) *uint16 { return syscall.StringToUTF16Ptr(value) }
 
+func loadTrayIcon() (uintptr, bool) {
+	pngData := trayIconPNG(32)
+	if len(pngData) > 0 {
+		hicon, _, _ := createIconFromResourceEx.Call(
+			uintptr(unsafe.Pointer(&pngData[0])),
+			uintptr(len(pngData)),
+			1,
+			0x00030000,
+			32,
+			32,
+			0,
+		)
+		if hicon != 0 {
+			return hicon, true
+		}
+	}
+	icon, _, _ := loadIcon.Call(0, 32512)
+	return icon, false
+}
+
 func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.Engine, initiallyHidden bool) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -190,7 +212,10 @@ func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.
 	activeWidget = w
 	defer func() { activeWidget = nil }()
 	instance, _, _ := getModuleHandle.Call(0)
-	icon, _, _ := loadIcon.Call(0, 32512)
+	icon, customIcon := loadTrayIcon()
+	if customIcon {
+		defer destroyIcon.Call(icon)
+	}
 	cursor, _, _ := loadCursor.Call(0, 32512)
 	w.icon = icon
 	className := wide("AIQuotaMonitorWidget")

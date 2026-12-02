@@ -48,22 +48,34 @@ type ConnectorStatus struct {
 // an extension is installed or running in any particular browser profile.
 func Status() ConnectorStatus {
 	status := ConnectorStatus{Version: bundledVersion()}
-	dir, err := dataDir()
+	dirs, err := dataDirs()
 	if err != nil {
 		return status
 	}
-	clients := filepath.Join(dir, "clients")
-	files, _ := os.ReadDir(clients)
-	for _, file := range files {
-		info, err := file.Info()
-		if err != nil || !info.Mode().IsRegular() || len(file.Name()) != 32 || info.Size() > 24 || time.Since(info.ModTime()) > 2*time.Minute {
-			continue
+	type clientEntry struct {
+		version string
+		modTime time.Time
+	}
+	seen := map[string]clientEntry{}
+	for _, dir := range dirs {
+		clients := filepath.Join(dir, "clients")
+		files, _ := os.ReadDir(clients)
+		for _, file := range files {
+			info, err := file.Info()
+			if err != nil || !info.Mode().IsRegular() || len(file.Name()) != 32 || info.Size() > 24 || time.Since(info.ModTime()) > 2*time.Minute {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(clients, file.Name()))
+			if err != nil {
+				continue
+			}
+			if prev, ok := seen[file.Name()]; !ok || info.ModTime().After(prev.modTime) {
+				seen[file.Name()] = clientEntry{version: strings.TrimSpace(string(data)), modTime: info.ModTime()}
+			}
 		}
-		data, err := os.ReadFile(filepath.Join(clients, file.Name()))
-		if err != nil {
-			continue
-		}
-		if string(data) == status.Version {
+	}
+	for _, entry := range seen {
+		if entry.version == status.Version {
 			status.Current++
 		} else {
 			status.Older++
@@ -92,11 +104,13 @@ func checkConnector(data []byte) ([]byte, error) {
 		return nil, err
 	}
 	// Installed last, after every script and the host registration are ready.
+	// Confined browser sandboxes (e.g. Snap Chromium) write to a separate dataDir
+	// that does not contain installed-version; fall back to the bundled version.
 	version, err := os.ReadFile(filepath.Join(dir, "installed-version"))
-	if err != nil {
-		return nil, err
-	}
 	target := strings.TrimSpace(string(version))
+	if err != nil {
+		target = bundledVersion()
+	}
 	if !versionNumber.MatchString(target) {
 		return nil, errors.New("invalid staged version")
 	}

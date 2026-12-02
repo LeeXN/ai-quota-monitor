@@ -14,6 +14,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -189,16 +190,43 @@ func ExtensionDir() (string, error) {
 	return filepath.Join(dir, "extension"), err
 }
 
+func dataDirs() ([]string, error) {
+	primary, err := dataDir()
+	if err != nil {
+		return nil, err
+	}
+	dirs := []string{primary}
+	if runtime.GOOS != "linux" || os.Getenv("LOCALAPPDATA") != "" {
+		return dirs, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return dirs, nil
+	}
+	matches, _ := filepath.Glob(filepath.Join(home, "snap", "*", "current", ".config", "ai-quota-monitor", "gemini-bridge"))
+	for _, m := range matches {
+		if m == primary {
+			continue
+		}
+		if info, err := os.Stat(m); err == nil && info.IsDir() {
+			dirs = append(dirs, m)
+		}
+	}
+	return dirs, nil
+}
+
 // Revision changes when the native host atomically updates account data.
 func Revision() time.Time {
-	dir, err := dataDir()
+	dirs, err := dataDirs()
 	if err != nil {
 		return time.Time{}
 	}
 	var latest time.Time
-	for _, name := range []string{"readings", "profiles", "antigravity-readings"} {
-		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && info.ModTime().After(latest) {
-			latest = info.ModTime()
+	for _, dir := range dirs {
+		for _, name := range []string{"readings", "profiles", "antigravity-readings"} {
+			if info, err := os.Stat(filepath.Join(dir, name)); err == nil && info.ModTime().After(latest) {
+				latest = info.ModTime()
+			}
 		}
 	}
 	return latest
@@ -206,6 +234,9 @@ func Revision() time.Time {
 
 // Install stages the extension and registers a per-user native messaging host.
 func Install(executable string) (string, error) {
+	if abs, err := filepath.Abs(executable); err == nil {
+		executable = abs
+	}
 	dir, err := dataDir()
 	if err != nil {
 		return "", err
@@ -339,62 +370,79 @@ func saveDiscovery(d Discovery) error {
 }
 
 func discoveries() ([]Discovery, error) {
-	dir, err := dataDir()
+	dirs, err := dataDirs()
 	if err != nil {
 		return nil, err
 	}
-	dir = filepath.Join(dir, "profiles")
-	files, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var result []Discovery
-	for _, file := range files {
-		if file.IsDir() || !strings.HasSuffix(file.Name(), ".json") {
+	byProfile := map[string]Discovery{}
+	for _, base := range dirs {
+		dir := filepath.Join(base, "profiles")
+		files, err := os.ReadDir(dir)
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, file.Name()))
-		if err != nil || len(data) > 16384 {
+		if err != nil {
 			continue
 		}
-		var d Discovery
-		if json.Unmarshal(data, &d) == nil && d.Validate(time.Now()) == nil && file.Name() == d.Profile+".json" {
-			result = append(result, d)
+		for _, file := range files {
+			if file.IsDir() || !strings.HasSuffix(file.Name(), ".json") {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(dir, file.Name()))
+			if err != nil || len(data) > 16384 {
+				continue
+			}
+			var d Discovery
+			if json.Unmarshal(data, &d) == nil && d.Validate(time.Now()) == nil && file.Name() == d.Profile+".json" {
+				if prev, ok := byProfile[d.Profile]; !ok || d.ObservedAt > prev.ObservedAt {
+					byProfile[d.Profile] = d
+				}
+			}
 		}
+	}
+	result := make([]Discovery, 0, len(byProfile))
+	for _, d := range byProfile {
+		result = append(result, d)
 	}
 	return result, nil
 }
 
 // Readings omits invalid and expired data rather than fabricating a quota.
 func Readings() ([]Reading, error) {
-	dir, err := dataDir()
+	dirs, err := dataDirs()
 	if err != nil {
 		return nil, err
 	}
-	dir = filepath.Join(dir, "readings")
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var result []Reading
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+	byID := map[string]Reading{}
+	for _, base := range dirs {
+		dir := filepath.Join(base, "readings")
+		entries, err := os.ReadDir(dir)
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
-		if err != nil || len(data) > 8192 {
+		if err != nil {
 			continue
 		}
-		var reading Reading
-		if json.Unmarshal(data, &reading) == nil && reading.Validate(time.Now()) == nil {
-			result = append(result, reading)
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+			if err != nil || len(data) > 8192 {
+				continue
+			}
+			var reading Reading
+			if json.Unmarshal(data, &reading) == nil && reading.Validate(time.Now()) == nil {
+				id := reading.ID()
+				if prev, ok := byID[id]; !ok || reading.ObservedAt > prev.ObservedAt {
+					byID[id] = reading
+				}
+			}
 		}
+	}
+	result := make([]Reading, 0, len(byID))
+	for _, r := range byID {
+		result = append(result, r)
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].ObservedAt > result[j].ObservedAt })
 	return result, nil

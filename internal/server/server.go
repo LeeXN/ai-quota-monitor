@@ -11,7 +11,7 @@ import (
 	"ai-quota-monitor/internal/provider"
 )
 
-//go:embed web/index.html web/style.css web/app.js
+//go:embed web/index.html web/style.css web/app.js web/favicon.svg
 var webFS embed.FS
 
 // Server serves the embedded desktop dashboard and local JSON API.
@@ -58,6 +58,8 @@ func serveDashboard(w http.ResponseWriter, r *http.Request) {
 		file, contentType = "style.css", "text/css"
 	case "/app.js":
 		file, contentType = "app.js", "text/javascript"
+	case "/favicon.svg":
+		file, contentType = "favicon.svg", "image/svg+xml"
 	default:
 		http.NotFound(w, r)
 		return

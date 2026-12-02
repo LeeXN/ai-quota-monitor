@@ -8,3 +8,5 @@
 auth.json
 .env
 .env.*
+__pycache__/
+*.pyc
