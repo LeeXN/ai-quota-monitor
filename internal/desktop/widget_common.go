@@ -3,11 +3,49 @@ package desktop
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"time"
 
 	"ai-quota-monitor/internal/model"
 )
+
+// widgetResetText formats the reset deadline using the snapshot's observation
+// time when a provider supplies only a relative duration.
+func widgetResetText(window model.QuotaWindow, checkedAt, now time.Time) string {
+	var reset time.Time
+	if window.ResetsAt != nil && !window.ResetsAt.IsZero() {
+		reset = *window.ResetsAt
+	} else if window.ResetAfterSec > 0 && window.ResetAfterSec <= math.MaxInt64/int64(time.Second) && !checkedAt.IsZero() {
+		reset = checkedAt.Add(time.Duration(window.ResetAfterSec) * time.Second)
+	} else {
+		return ""
+	}
+
+	remaining := reset.Sub(now)
+	if remaining <= 0 {
+		return "已到重置时间"
+	}
+	minutes := int64(remaining / time.Minute)
+	if remaining%time.Minute != 0 {
+		minutes++
+	}
+	if minutes >= 24*60 {
+		hours := (minutes + 59) / 60
+		if hours%24 == 0 {
+			return fmt.Sprintf("%d天后重置", hours/24)
+		}
+		return fmt.Sprintf("%d天%d小时后重置", hours/24, hours%24)
+	}
+	if minutes >= 60 {
+		if minutes%60 == 0 {
+			return fmt.Sprintf("%d小时后重置", minutes/60)
+		}
+		return fmt.Sprintf("%d小时%d分后重置", minutes/60, minutes%60)
+	}
+	return fmt.Sprintf("%d分钟后重置", minutes)
+}
 
 type widgetSettings struct {
 	X          int32             `json:"x"`

@@ -83,6 +83,7 @@ const (
 	widgetFooter    = 8
 	groupGap        = 6
 	rowHeight       = 18
+	resetHeight     = 14
 	accountLeft     = 151
 	actionsLeft     = wWidget - 91
 	actionWidth     = 28
@@ -173,6 +174,7 @@ type widget struct {
 	refreshing         bool
 	bridgeRevision     time.Time
 	bridgeDirty        bool
+	resetSignature     string
 }
 
 func SupportsWidget() bool { return true }
@@ -331,8 +333,23 @@ func (w *widget) update() {
 	}
 	snaps, updated, refreshing := w.engine.Snapshot()
 	groups := widgetGroups(snaps)
-	changed := !reflect.DeepEqual(groups, w.groups) || w.updated != updated || w.refreshing != refreshing
+	var resetSignature strings.Builder
+	now := time.Now()
+	for _, group := range groups {
+		snap := selectedAccount(group, w.settings.Accounts)
+		for i, window := range snap.Windows {
+			if i == 4 {
+				break
+			}
+			resetSignature.WriteString(widgetResetText(window, snap.CheckedAt, now))
+			resetSignature.WriteByte('\n')
+		}
+	}
+	signature := resetSignature.String()
+	changed := !reflect.DeepEqual(groups, w.groups) || w.updated != updated ||
+		w.refreshing != refreshing || w.resetSignature != signature
 	w.groups = groups
+	w.resetSignature = signature
 	w.warnBelow = w.engine.WarningThreshold()
 	w.updated, w.refreshing = updated, refreshing
 	w.contentHeight = 0
@@ -394,7 +411,16 @@ func (w *widget) cardHeight(group widgetGroup) int32 {
 	if count > 4 {
 		count = 4
 	}
-	return 26 + int32(count)*rowHeight
+	height := int32(26 + count*rowHeight)
+	for i, window := range snap.Windows {
+		if i == 4 {
+			break
+		}
+		if widgetResetText(window, snap.CheckedAt, time.Now()) != "" {
+			height += resetHeight
+		}
+	}
+	return height
 }
 
 func (w *widget) clampScroll() {
@@ -500,7 +526,7 @@ func (w *widget) paint() {
 			break
 		}
 		if y+h > widgetHeader {
-			w.paintGroup(dc, y, group, p)
+			w.paintGroup(dc, y, group, p, time.Now())
 			if i+1 < len(w.groups) {
 				fill(dc, rect{12, y + h + 1, wWidget - 12, y + h + 2}, p.divider)
 			}
@@ -513,7 +539,7 @@ func (w *widget) paint() {
 	}
 }
 
-func (w *widget) paintGroup(dc uintptr, y int32, group widgetGroup, p widgetPalette) {
+func (w *widget) paintGroup(dc uintptr, y int32, group widgetGroup, p widgetPalette, now time.Time) {
 	snap := selectedAccount(group, w.settings.Accounts)
 	name := group.Name
 	switch name {
@@ -565,6 +591,10 @@ func (w *widget) paintGroup(dc uintptr, y int32, group widgetGroup, p widgetPale
 		pct := strings.TrimSuffix(fmt.Sprintf("%.1f", win.RemainingPct), ".0") + "%"
 		draw(dc, pct, rect{barRight + 4, y - 1, wWidget - 13, y + rowHeight}, 13, true, valueColor, 2)
 		y += rowHeight
+		if reset := widgetResetText(win, snap.CheckedAt, now); reset != "" {
+			draw(dc, reset, rect{13, y - 1, barLeft - 8, y + resetHeight}, 10, false, p.secondary, 0)
+			y += resetHeight
+		}
 	}
 	for i, extra := range snap.Extras {
 		if i+len(snap.Windows) >= 4 {

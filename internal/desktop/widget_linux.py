@@ -189,6 +189,10 @@ def build_css(light, opacity_pct):
         color: {secondary};
         font-size: 11.5px;
     }}
+    .quota-reset {{
+        color: {secondary};
+        font-size: 10px;
+    }}
     .quota-value {{
         color: {text};
         font-weight: 700;
@@ -209,6 +213,7 @@ def build_css(light, opacity_pct):
         font-size: 11.5px;
     }}
     progressbar.quota-bar trough {{
+        min-width: 76px;
         min-height: 4px;
         background-color: {track};
         border: none;
@@ -221,6 +226,7 @@ def build_css(light, opacity_pct):
         border-radius: 2px;
     }}
     progressbar.quota-bar-low trough {{
+        min-width: 76px;
         min-height: 4px;
         background-color: {track};
         border: none;
@@ -233,6 +239,7 @@ def build_css(light, opacity_pct):
         border-radius: 2px;
     }}
     progressbar.quota-bar-empty trough {{
+        min-width: 76px;
         min-height: 4px;
         background-color: {track};
         border: none;
@@ -761,6 +768,8 @@ class QuotaWidget(Gtk.Window):
 
         self.app_url = ""
         self.groups = []
+        self.reset_labels = []
+        self.reset_widgets = []
         self.settings = {
             "x": 80,
             "y": 80,
@@ -916,6 +925,7 @@ class QuotaWidget(Gtk.Window):
             if self.dashboard is None:
                 self.dashboard = DashboardWindow(self.app_url, icon_path=self.icon_path)
         self.groups = msg.get("groups") or []
+        self.reset_labels = msg.get("reset_labels") or []
         incoming_settings = msg.get("settings") or {}
         if incoming_settings:
             self.settings.update(incoming_settings)
@@ -946,6 +956,7 @@ class QuotaWidget(Gtk.Window):
         self._rebuild_tray_menu()
 
     def _rebuild_cards(self):
+        self.reset_widgets = []
         for child in self.list_box.get_children():
             self.list_box.remove(child)
 
@@ -961,10 +972,21 @@ class QuotaWidget(Gtk.Window):
 
         total = len(self.groups)
         for idx, group in enumerate(self.groups):
-            card = self._build_card(group, is_last=(idx == total - 1))
+            card = self._build_card(group, idx, is_last=(idx == total - 1))
             self.list_box.pack_start(card, False, False, 0)
 
-    def _build_card(self, group, is_last):
+    def _reset_text(self, group_index, account_index, window_index):
+        try:
+            return self.reset_labels[group_index][account_index][window_index] or ""
+        except (IndexError, TypeError):
+            return ""
+
+    def update_countdowns(self, msg):
+        self.reset_labels = msg.get("reset_labels") or []
+        for group_index, account_index, window_index, label in self.reset_widgets:
+            label.set_text(self._reset_text(group_index, account_index, window_index))
+
+    def _build_card(self, group, group_index, is_last):
         snap = self.selected_account(group)
         card_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
         card_box.get_style_context().add_class("quota-card-last" if is_last else "quota-card")
@@ -986,6 +1008,7 @@ class QuotaWidget(Gtk.Window):
             account = "旧 · " + account
 
         accounts = group.get("Accounts") or []
+        account_index = next((i for i, account in enumerate(accounts) if account is snap), 0)
         if len(accounts) > 1:
             acc_btn = Gtk.Button()
             acc_btn.set_relief(Gtk.ReliefStyle.NONE)
@@ -1015,14 +1038,24 @@ class QuotaWidget(Gtk.Window):
         body_eb.connect("button-press-event", self._on_card_click, snap)
 
         metrics = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
-        for win in windows[:4]:
+        for window_index, win in enumerate(windows[:4]):
             row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
             label = compact_label(win.get("label") or win.get("model") or "")
             lbl = Gtk.Label(label=label)
             lbl.set_xalign(0)
             lbl.set_ellipsize(Pango.EllipsizeMode.END)
             lbl.get_style_context().add_class("quota-label")
-            row.pack_start(lbl, True, True, 0)
+            labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+            labels.pack_start(lbl, False, False, 0)
+            reset = self._reset_text(group_index, account_index, window_index)
+            if reset:
+                reset_lbl = Gtk.Label(label=reset)
+                reset_lbl.set_xalign(0)
+                reset_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+                reset_lbl.get_style_context().add_class("quota-reset")
+                labels.pack_start(reset_lbl, False, False, 0)
+                self.reset_widgets.append((group_index, account_index, window_index, reset_lbl))
+            row.pack_start(labels, True, True, 0)
 
             rem = float(win.get("remaining_pct") or 0.0)
             bar_cls, val_cls = "quota-bar", "quota-value"
@@ -1034,13 +1067,15 @@ class QuotaWidget(Gtk.Window):
             pbar = Gtk.ProgressBar()
             pbar.set_fraction(clamp_pct(rem) / 100.0)
             pbar.set_size_request(76, 4)
-            pbar.set_valign(Gtk.Align.CENTER)
+            pbar.set_valign(Gtk.Align.START)
+            pbar.set_margin_top(7)
             pbar.get_style_context().add_class(bar_cls)
             row.pack_start(pbar, False, False, 0)
 
             pct_str = f"{rem:.1f}".removesuffix(".0") + "%"
             val = Gtk.Label(label=pct_str)
             val.set_xalign(1)
+            val.set_valign(Gtk.Align.START)
             val.set_width_chars(5)
             val.get_style_context().add_class(val_cls)
             row.pack_start(val, False, False, 0)
@@ -1231,6 +1266,8 @@ def start_stdin_reader(widget):
                 return
             if msg.get("type") == "state":
                 GLib.idle_add(widget.apply_state, msg)
+            elif msg.get("type") == "countdowns":
+                GLib.idle_add(widget.update_countdowns, msg)
         GLib.idle_add(Gtk.main_quit)
 
     t = threading.Thread(target=_reader, daemon=True)

@@ -66,6 +66,7 @@ type linuxWidgetMessage struct {
 	IconARGB     string         `json:"icon_argb,omitempty"`
 	IconSize     int            `json:"icon_size,omitempty"`
 	Groups       []widgetGroup  `json:"groups,omitempty"`
+	ResetLabels  [][][]string   `json:"reset_labels,omitempty"`
 	Settings     widgetSettings `json:"settings"`
 	WarnBelow    float64        `json:"warn_below"`
 	Updated      string         `json:"updated,omitempty"`
@@ -185,12 +186,13 @@ func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.
 	var iconSent bool
 
 	var (
-		stateMu        sync.Mutex
-		lastGroups     []widgetGroup
-		lastUpdated    time.Time
-		lastRefreshing bool
-		bridgeRevision time.Time
-		bridgeDirty    bool
+		stateMu         sync.Mutex
+		lastGroups      []widgetGroup
+		lastResetLabels [][][]string
+		lastUpdated     time.Time
+		lastRefreshing  bool
+		bridgeRevision  time.Time
+		bridgeDirty     bool
 	)
 
 	pushState := func(force bool) {
@@ -212,18 +214,26 @@ func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.
 		snaps, updated, refreshing := engine.Snapshot()
 		groups := widgetGroups(snaps)
 		warnBelow := engine.WarningThreshold()
+		resetLabels := linuxResetLabels(groups, time.Now())
 
 		stateMu.Lock()
 		changed := force || !reflect.DeepEqual(groups, lastGroups) || lastUpdated != updated || lastRefreshing != refreshing
+		resetsChanged := !reflect.DeepEqual(resetLabels, lastResetLabels)
 		if changed {
 			lastGroups = groups
 			lastUpdated = updated
 			lastRefreshing = refreshing
 		}
+		if changed || resetsChanged {
+			lastResetLabels = resetLabels
+		}
 		settingsCopy := settings
 		settingsCopy.Accounts = cloneMap(settings.Accounts)
 		stateMu.Unlock()
 
+		if !changed && resetsChanged {
+			_ = sendMsg(map[string]any{"type": "countdowns", "reset_labels": resetLabels})
+		}
 		if !changed {
 			return
 		}
@@ -232,13 +242,14 @@ func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.
 			stamp = updated.Local().Format("15:04 更新")
 		}
 		msg := linuxWidgetMessage{
-			Type:       "state",
-			AppURL:     appURL,
-			Groups:     stripRawResponses(groups),
-			Settings:   settingsCopy,
-			WarnBelow:  warnBelow,
-			Updated:    stamp,
-			Refreshing: refreshing,
+			Type:        "state",
+			AppURL:      appURL,
+			Groups:      stripRawResponses(groups),
+			ResetLabels: resetLabels,
+			Settings:    settingsCopy,
+			WarnBelow:   warnBelow,
+			Updated:     stamp,
+			Refreshing:  refreshing,
 		}
 		if !iconSent {
 			msg.IconPath = iconPath
@@ -382,4 +393,20 @@ func stripRawResponses(groups []widgetGroup) []widgetGroup {
 		out[i] = widgetGroup{ID: g.ID, Name: g.Name, Accounts: accounts}
 	}
 	return out
+}
+
+func linuxResetLabels(groups []widgetGroup, now time.Time) [][][]string {
+	labels := make([][][]string, len(groups))
+	for i, group := range groups {
+		labels[i] = make([][]string, len(group.Accounts))
+		for j, account := range group.Accounts {
+			for k, window := range account.Windows {
+				if k == 4 {
+					break
+				}
+				labels[i][j] = append(labels[i][j], widgetResetText(window, account.CheckedAt, now))
+			}
+		}
+	}
+	return labels
 }

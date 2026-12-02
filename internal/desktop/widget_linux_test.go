@@ -5,9 +5,27 @@ package desktop
 import (
 	"os/exec"
 	"testing"
+	"time"
 
 	"ai-quota-monitor/internal/model"
 )
+
+func TestLinuxResetLabelsKeepAccountsAndWindowsSeparate(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	reset := now.Add(90 * time.Minute)
+	groups := []widgetGroup{{ID: "gemini", Accounts: []model.QuotaSnapshot{
+		{Windows: []model.QuotaWindow{{ResetsAt: &reset}, {}}},
+		{CheckedAt: now, Windows: []model.QuotaWindow{{ResetAfterSec: 60}}},
+	}}}
+	labels := linuxResetLabels(groups, now)
+	if labels[0][0][0] != "1小时30分后重置" || labels[0][0][1] != "" || labels[0][1][0] != "1分钟后重置" {
+		t.Fatalf("unexpected labels: %#v", labels)
+	}
+	updated := linuxResetLabels(groups, now.Add(time.Minute))
+	if updated[0][0][0] != "1小时29分后重置" || updated[0][1][0] != "已到重置时间" {
+		t.Fatalf("countdowns did not advance: %#v", updated)
+	}
+}
 
 func TestStripRawResponsesRemovesRawPayload(t *testing.T) {
 	groups := []widgetGroup{
