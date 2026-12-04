@@ -11,6 +11,8 @@
   // 可选全局代理，如 "http://127.0.0.1:7890"；留空则自动遵循系统 HTTP_PROXY/HTTPS_PROXY
   "proxy_url": "",
   "theme": "dark",
+  // 界面语言 / Interface language: "zh-CN" or "en"
+  "language": "zh-CN",
 
   "providers": [
     {

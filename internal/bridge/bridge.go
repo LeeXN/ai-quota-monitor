@@ -24,7 +24,7 @@ import (
 const ExtensionID = "gfajbkpabipcjlppmhakedfgbnkggkgf"
 const HostName = "local.ai_quota_monitor.gemini"
 
-//go:embed extension/*
+//go:embed all:extension
 var extension embed.FS
 
 type Window struct {
@@ -245,18 +245,23 @@ func Install(executable string) (string, error) {
 	if err := os.MkdirAll(extDir, 0700); err != nil {
 		return "", err
 	}
-	entries, err := fs.ReadDir(extension, "extension")
+	err = fs.WalkDir(extension, "extension", func(name string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		relative := strings.TrimPrefix(name, "extension")
+		target := filepath.Join(extDir, filepath.FromSlash(strings.TrimPrefix(relative, "/")))
+		if entry.IsDir() {
+			return os.MkdirAll(target, 0700)
+		}
+		data, err := extension.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		return replaceFile(target, data)
+	})
 	if err != nil {
 		return "", err
-	}
-	for _, entry := range entries {
-		data, err := extension.ReadFile("extension/" + entry.Name())
-		if err != nil {
-			return "", err
-		}
-		if err := replaceFile(filepath.Join(extDir, entry.Name()), data); err != nil {
-			return "", err
-		}
 	}
 	manifest := map[string]any{
 		"name": HostName, "description": "AI quota monitor local Gemini bridge", "path": executable,

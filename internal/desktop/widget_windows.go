@@ -14,6 +14,7 @@ import (
 	"unsafe"
 
 	"ai-quota-monitor/internal/bridge"
+	"ai-quota-monitor/internal/i18n"
 	"ai-quota-monitor/internal/model"
 	"ai-quota-monitor/internal/provider"
 )
@@ -54,6 +55,7 @@ var (
 	sendMessage                = user32.NewProc("SendMessageW")
 	getCursorPos               = user32.NewProc("GetCursorPos")
 	setForegroundWindow        = user32.NewProc("SetForegroundWindow")
+	setWindowText              = user32.NewProc("SetWindowTextW")
 	createPopupMenu            = user32.NewProc("CreatePopupMenu")
 	appendMenu                 = user32.NewProc("AppendMenuW")
 	trackPopupMenu             = user32.NewProc("TrackPopupMenu")
@@ -175,6 +177,7 @@ type widget struct {
 	bridgeRevision     time.Time
 	bridgeDirty        bool
 	resetSignature     string
+	language           string
 }
 
 func SupportsWidget() bool { return true }
@@ -204,7 +207,7 @@ func loadTrayIcon() (uintptr, bool) {
 func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.Engine, initiallyHidden bool) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	w := &widget{engine: engine, appURL: appURL, configPath: configPath, settings: readWidgetSettings(configPath), height: hWidget}
+	w := &widget{engine: engine, appURL: appURL, configPath: configPath, settings: readWidgetSettings(configPath), height: hWidget, language: engine.Language()}
 	if w.settings.Accounts == nil {
 		w.settings.Accounts = map[string]string{}
 	}
@@ -225,7 +228,7 @@ func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.
 		Icon: icon, Cursor: cursor, ClassName: uintptr(unsafe.Pointer(className)), IconSm: icon}
 	atom, _, err := registerClassEx.Call(uintptr(unsafe.Pointer(&wc)))
 	if atom == 0 {
-		return fmt.Errorf("注册挂件窗口失败: %v", err)
+		return fmt.Errorf("%s: %v", i18n.Text(w.language, "注册挂件窗口失败"), err)
 	}
 	message, _, _ := registerWindowMessage.Call(uintptr(unsafe.Pointer(wide("TaskbarCreated"))))
 	w.taskbarCreated = uint32(message)
@@ -237,10 +240,10 @@ func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.
 		}
 	}
 	hwnd, _, err := createWindowEx.Call(wsExLayered|wsExToolWindow|wsExTopmost,
-		uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(wide("AI 额度监控挂件"))), wsPopup,
+		uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(wide(i18n.Text(w.language, "AI 额度监控挂件")))), wsPopup,
 		uintptr(int64(x)), uintptr(int64(y)), wWidget, hWidget, 0, 0, instance, 0)
 	if hwnd == 0 {
-		return fmt.Errorf("创建挂件窗口失败: %v", err)
+		return fmt.Errorf("%s: %v", i18n.Text(w.language, "创建挂件窗口失败"), err)
 	}
 	w.hwnd = hwnd
 	region, _, _ := createRoundRectRgn.Call(0, 0, wWidget+1, hWidget+1, 18, 18)
@@ -251,7 +254,7 @@ func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.
 	setWindowPos.Call(hwnd, ^uintptr(0), 0, 0, 0, 0, 0x0001|0x0002|0x0010)
 	if !w.addTray() {
 		destroyWindow.Call(hwnd)
-		return fmt.Errorf("无法创建系统托盘图标")
+		return fmt.Errorf("%s", i18n.Text(w.language, "无法创建系统托盘图标"))
 	}
 	if !w.settings.Hidden {
 		showWindow.Call(hwnd, 5)
@@ -270,7 +273,7 @@ func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.
 	for {
 		result, _, callErr := getMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
 		if int32(result) == -1 {
-			return fmt.Errorf("挂件消息循环失败: %v", callErr)
+			return fmt.Errorf("%s: %v", i18n.Text(w.language, "挂件消息循环失败"), callErr)
 		}
 		if result == 0 {
 			return nil
@@ -283,7 +286,7 @@ func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.
 func (w *widget) notifyData() notifyIconData {
 	data := notifyIconData{Size: uint32(unsafe.Sizeof(notifyIconData{})), Hwnd: w.hwnd, ID: 1,
 		Flags: 1 | 2 | 4, CallbackMessage: wmTray, Icon: w.icon}
-	copy(data.Tip[:], syscall.StringToUTF16("AI 额度监控：双击显示或隐藏，右键打开菜单"))
+	copy(data.Tip[:], syscall.StringToUTF16(i18n.Text(w.language, "AI 额度监控：双击显示或隐藏，右键打开菜单")))
 	return data
 }
 
@@ -333,6 +336,14 @@ func (w *widget) update() {
 	}
 	snaps, updated, refreshing := w.engine.Snapshot()
 	groups := widgetGroups(snaps)
+	language := w.engine.Language()
+	languageChanged := w.language != language
+	if languageChanged {
+		w.language = language
+		setWindowText.Call(w.hwnd, uintptr(unsafe.Pointer(wide(i18n.Text(language, "AI 额度监控挂件")))))
+		data := w.notifyData()
+		shellNotifyIcon.Call(1, uintptr(unsafe.Pointer(&data)))
+	}
 	var resetSignature strings.Builder
 	now := time.Now()
 	for _, group := range groups {
@@ -341,13 +352,13 @@ func (w *widget) update() {
 			if i == 4 {
 				break
 			}
-			resetSignature.WriteString(widgetResetText(window, snap.CheckedAt, now))
+			resetSignature.WriteString(widgetResetText(window, snap.CheckedAt, now, language))
 			resetSignature.WriteByte('\n')
 		}
 	}
 	signature := resetSignature.String()
 	changed := !reflect.DeepEqual(groups, w.groups) || w.updated != updated ||
-		w.refreshing != refreshing || w.resetSignature != signature
+		w.refreshing != refreshing || w.resetSignature != signature || languageChanged
 	w.groups = groups
 	w.resetSignature = signature
 	w.warnBelow = w.engine.WarningThreshold()
@@ -416,7 +427,7 @@ func (w *widget) cardHeight(group widgetGroup) int32 {
 		if i == 4 {
 			break
 		}
-		if widgetResetText(window, snap.CheckedAt, time.Now()) != "" {
+		if widgetResetText(window, snap.CheckedAt, time.Now(), w.language) != "" {
 			height += resetHeight
 		}
 	}
@@ -493,23 +504,27 @@ func (w *widget) paint() {
 		x := int32(13 + i*4)
 		fill(dc, rect{x, 22 - h, x + 2, 22}, p.meter)
 	}
-	draw(dc, "额度监控", rect{32, 8, 112, 29}, 14, true, p.text, 0)
+	titleSize := 14
+	if w.language == "en" {
+		titleSize = 13
+	}
+	draw(dc, i18n.Text(w.language, "额度监控"), rect{32, 8, 148, 29}, titleSize, true, p.text, 0)
 	stamp := ""
 	if w.refreshing {
-		stamp = "更新中"
+		stamp = i18n.Text(w.language, "更新中")
 	} else if !w.updated.IsZero() {
-		stamp = w.updated.Local().Format("15:04 更新")
+		stamp = i18n.Format(w.language, "%s 更新", w.updated.Local().Format("15:04"))
 	}
-	draw(dc, stamp, rect{115, 10, actionsLeft - 8, 29}, 11, false, p.secondary, 2)
+	draw(dc, stamp, rect{148, 10, actionsLeft - 8, 29}, 11, false, p.secondary, 2)
 	for i, icon := range []string{"↻", "⚙", "−"} {
 		x := int32(actionsLeft + i*actionWidth)
 		draw(dc, icon, rect{x, 5, x + actionWidth, 29}, 16, false, p.secondary, 1)
 	}
 	fill(dc, rect{12, widgetHeader - 3, wWidget - 12, widgetHeader - 2}, p.divider)
 	if len(w.groups) == 0 {
-		message := "暂无启用的采集源"
+		message := i18n.Text(w.language, "暂无启用的采集源")
 		if w.refreshing || w.updated.IsZero() {
-			message = "正在读取额度…"
+			message = i18n.Text(w.language, "正在读取额度…")
 		}
 		draw(dc, message, rect{13, widgetHeader + 8, wWidget - 13, w.height}, 12, false, p.secondary, 0)
 		return
@@ -543,7 +558,7 @@ func (w *widget) paintGroup(dc uintptr, y int32, group widgetGroup, p widgetPale
 	snap := selectedAccount(group, w.settings.Accounts)
 	name := group.Name
 	switch name {
-	case "Google Gemini 桌面版":
+	case "Google Gemini 桌面版", "Google Gemini Desktop":
 		name = "Gemini"
 	case "Google Antigravity":
 		name = "Antigravity"
@@ -555,10 +570,10 @@ func (w *widget) paintGroup(dc uintptr, y int32, group widgetGroup, p widgetPale
 	draw(dc, name, rect{13, y + 4, accountLeft - 3, y + 24}, 13, true, p.text, 0)
 	account := snap.Account
 	if account == "" {
-		account = "账号未识别"
+		account = i18n.Text(w.language, "账号未识别")
 	}
 	if snap.Status == model.StatusUnavailable && (len(snap.Windows) > 0 || len(snap.Extras) > 0) {
-		account = "旧 · " + account
+		account = i18n.Text(w.language, "旧 · ") + account
 	}
 	right := int32(wWidget - 13)
 	if len(group.Accounts) > 1 {
@@ -591,7 +606,7 @@ func (w *widget) paintGroup(dc uintptr, y int32, group widgetGroup, p widgetPale
 		pct := strings.TrimSuffix(fmt.Sprintf("%.1f", win.RemainingPct), ".0") + "%"
 		draw(dc, pct, rect{barRight + 4, y - 1, wWidget - 13, y + rowHeight}, 13, true, valueColor, 2)
 		y += rowHeight
-		if reset := widgetResetText(win, snap.CheckedAt, now); reset != "" {
+		if reset := widgetResetText(win, snap.CheckedAt, now, w.language); reset != "" {
 			draw(dc, reset, rect{13, y - 1, barLeft - 8, y + resetHeight}, 10, false, p.secondary, 0)
 			y += resetHeight
 		}
@@ -607,9 +622,9 @@ func (w *widget) paintGroup(dc uintptr, y int32, group widgetGroup, p widgetPale
 	if len(snap.Windows)+len(snap.Extras) == 0 {
 		message := snap.Message
 		if message == "" {
-			message = "暂无额度数据"
+			message = i18n.Text(w.language, "暂无额度数据")
 			if snap.Status == model.StatusLoading {
-				message = "正在读取额度…"
+				message = i18n.Text(w.language, "正在读取额度…")
 			}
 		}
 		draw(dc, message, rect{13, y, wWidget - 13, y + rowHeight}, 12, false, p.secondary, 0)
@@ -682,12 +697,12 @@ func (w *widget) contextMenu() {
 	}
 	defer destroyMenu.Call(menu)
 	if w.settings.Hidden {
-		menuItem(menu, 0, cmdShow, "显示挂件")
+		menuItem(menu, 0, cmdShow, i18n.Text(w.language, "显示挂件"))
 	} else {
-		menuItem(menu, 0, cmdHide, "隐藏挂件")
+		menuItem(menu, 0, cmdHide, i18n.Text(w.language, "隐藏挂件"))
 	}
-	menuItem(menu, 0, cmdDashboard, "打开设置和详情")
-	menuItem(menu, 0, cmdRefresh, "立即刷新")
+	menuItem(menu, 0, cmdDashboard, i18n.Text(w.language, "打开设置和详情"))
+	menuItem(menu, 0, cmdRefresh, i18n.Text(w.language, "立即刷新"))
 	opacity, _, _ := createPopupMenu.Call()
 	for _, value := range []int{40, 60, 80, 90, 100} {
 		flag := uintptr(0)
@@ -696,14 +711,14 @@ func (w *widget) contextMenu() {
 		}
 		menuItem(opacity, flag, uintptr(cmdOpacityBase+value), fmt.Sprintf("%d%%", value))
 	}
-	appendMenu.Call(menu, 0x10, opacity, uintptr(unsafe.Pointer(wide("不透明度"))))
+	appendMenu.Call(menu, 0x10, opacity, uintptr(unsafe.Pointer(wide(i18n.Text(w.language, "不透明度")))))
 	lightFlag := uintptr(0)
 	if w.settings.Light {
 		lightFlag = 8
 	}
-	menuItem(menu, lightFlag, cmdAppearance, "浅色外观")
+	menuItem(menu, lightFlag, cmdAppearance, i18n.Text(w.language, "浅色外观"))
 	appendMenu.Call(menu, 0x800, 0, 0)
-	menuItem(menu, 0, cmdExit, "退出")
+	menuItem(menu, 0, cmdExit, i18n.Text(w.language, "退出"))
 	var p point
 	getCursorPos.Call(uintptr(unsafe.Pointer(&p)))
 	setForegroundWindow.Call(w.hwnd)

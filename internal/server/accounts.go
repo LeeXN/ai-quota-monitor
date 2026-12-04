@@ -16,6 +16,7 @@ import (
 	"ai-quota-monitor/internal/bridge"
 	"ai-quota-monitor/internal/config"
 	"ai-quota-monitor/internal/cred"
+	"ai-quota-monitor/internal/i18n"
 	"ai-quota-monitor/internal/provider"
 )
 
@@ -433,6 +434,15 @@ func (s *Server) handleBridge(w http.ResponseWriter, r *http.Request) {
 	}
 	if agyAccounts == nil {
 		agyAccounts = []bridge.Account{}
+	}
+	s.mu.RLock()
+	language := s.cfg.Language
+	s.mu.RUnlock()
+	for i := range accounts {
+		accounts[i].Label = i18n.BrowserAccount(language, accounts[i].Label)
+	}
+	for i := range agyAccounts {
+		agyAccounts[i].Label = i18n.BrowserAccount(language, agyAccounts[i].Label)
 	}
 	path, _ := bridge.ExtensionDir()
 	writeJSON(w, http.StatusOK, map[string]any{"path": path, "connector": bridge.Status(), "accounts": accounts, "antigravity_accounts": agyAccounts})

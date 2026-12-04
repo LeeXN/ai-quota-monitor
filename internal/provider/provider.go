@@ -13,6 +13,7 @@ import (
 
 	"ai-quota-monitor/internal/bridge"
 	"ai-quota-monitor/internal/config"
+	"ai-quota-monitor/internal/i18n"
 	"ai-quota-monitor/internal/model"
 )
 
@@ -56,8 +57,16 @@ func (e *Engine) Snapshot() ([]model.QuotaSnapshot, time.Time, bool) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	out := make([]model.QuotaSnapshot, len(e.last))
-	copy(out, e.last)
+	for i, snapshot := range e.last {
+		out[i] = i18n.Snapshot(e.cfg.Language, snapshot)
+	}
 	return out, e.updated, e.refreshing
+}
+
+func (e *Engine) Language() string {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.cfg.Language
 }
 
 func (e *Engine) WarningThreshold() float64 {
@@ -128,7 +137,11 @@ func (e *Engine) RefreshAll(ctx context.Context) []model.QuotaSnapshot {
 
 	results := collectAll(ctx, cfg, enabledProviders(cfg), demo, nil)
 	e.storeSnapshot(cfg, results)
-	return results
+	out := make([]model.QuotaSnapshot, len(results))
+	for i, snapshot := range results {
+		out[i] = i18n.Snapshot(cfg.Language, snapshot)
+	}
+	return out
 }
 
 func sourceID(p config.ProviderConfig) string {

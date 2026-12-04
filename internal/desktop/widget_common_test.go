@@ -45,7 +45,7 @@ func TestWidgetResetText(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := widgetResetText(test.window, test.checked, test.now); got != test.want {
+			if got := widgetResetText(test.window, test.checked, test.now, "zh-CN"); got != test.want {
 				t.Fatalf("got %q, want %q", got, test.want)
 			}
 		})
@@ -61,8 +61,12 @@ func TestWidgetResetText(t *testing.T) {
 		{3*24*time.Hour + 20*time.Hour, "3天20小时后重置"},
 	} {
 		reset := now.Add(test.remaining)
-		if got := widgetResetText(model.QuotaWindow{ResetsAt: &reset}, now, now); got != test.want {
+		if got := widgetResetText(model.QuotaWindow{ResetsAt: &reset}, now, now, "zh-CN"); got != test.want {
 			t.Errorf("remaining %v: got %q, want %q", test.remaining, got, test.want)
 		}
+	}
+	reset := now.Add(2*time.Hour + 18*time.Minute)
+	if got := widgetResetText(model.QuotaWindow{ResetsAt: &reset}, now, now, "en"); got != "Resets in 2h 18m" {
+		t.Fatalf("English countdown: %q", got)
 	}
 }

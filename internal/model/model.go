@@ -63,6 +63,7 @@ type DashboardResponse struct {
 	RefreshInterval int             `json:"refresh_interval_sec"`
 	WarnBelowPct    float64         `json:"warn_below_pct"`
 	Theme           string          `json:"theme"`
+	Language        string          `json:"language"`
 	ConfigPath      string          `json:"config_path"`
 	DemoMode        bool            `json:"demo_mode"`
 	Refreshing      bool            `json:"refreshing"`

@@ -19,6 +19,7 @@ type Settings struct {
 	TimeoutSec           *int                        `json:"timeout_sec,omitempty"`
 	WarnBelowPct         *float64                    `json:"warn_below_pct,omitempty"`
 	Theme                *string                     `json:"theme,omitempty"`
+	Language             *string                     `json:"language,omitempty"`
 	ProxyURL             *string                     `json:"proxy_url,omitempty"`
 	ListenAddr           *string                     `json:"listen_addr,omitempty"`
 	OpenBrowser          *bool                       `json:"open_browser,omitempty"`
@@ -123,6 +124,10 @@ func (s Settings) Apply(base *Config) *Config {
 	cfg.TimeoutSec = valueOr(s.TimeoutSec, base.TimeoutSec)
 	cfg.WarnBelowPct = valueOr(s.WarnBelowPct, base.WarnBelowPct)
 	cfg.Theme = valueOr(s.Theme, base.Theme)
+	cfg.Language = valueOr(s.Language, base.Language)
+	if cfg.Language != "en" {
+		cfg.Language = "zh-CN"
+	}
 	cfg.ProxyURL = valueOr(s.ProxyURL, base.ProxyURL)
 	cfg.ListenAddr = valueOr(s.ListenAddr, base.ListenAddr)
 	cfg.OpenBrowser = prefer(s.OpenBrowser, base.OpenBrowser)
@@ -203,6 +208,7 @@ func (s *Settings) Merge(patch Settings) {
 	s.TimeoutSec = prefer(patch.TimeoutSec, s.TimeoutSec)
 	s.WarnBelowPct = prefer(patch.WarnBelowPct, s.WarnBelowPct)
 	s.Theme = prefer(patch.Theme, s.Theme)
+	s.Language = prefer(patch.Language, s.Language)
 	s.ProxyURL = prefer(patch.ProxyURL, s.ProxyURL)
 	s.ListenAddr = prefer(patch.ListenAddr, s.ListenAddr)
 	s.OpenBrowser = prefer(patch.OpenBrowser, s.OpenBrowser)
@@ -243,6 +249,9 @@ func (s Settings) Validate(base *Config) error {
 	}
 	if s.Theme != nil && *s.Theme != "dark" && *s.Theme != "light" && *s.Theme != "system" {
 		return errors.New("请选择有效的界面主题")
+	}
+	if s.Language != nil && *s.Language != "zh-CN" && *s.Language != "en" {
+		return errors.New("请选择有效的界面语言")
 	}
 	if s.ListenAddr != nil {
 		_, port, err := net.SplitHostPort(*s.ListenAddr)

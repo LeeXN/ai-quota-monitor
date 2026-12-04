@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"ai-quota-monitor/internal/i18n"
 	"ai-quota-monitor/internal/model"
 )
 
@@ -20,8 +21,8 @@ const (
 )
 
 // RenderTable prints a clean ANSI-styled terminal summary of all provider quotas.
-func RenderTable(w io.Writer, snaps []model.QuotaSnapshot, demo bool) {
-	title := "AI Coding Plan 额度监控"
+func RenderTable(w io.Writer, snaps []model.QuotaSnapshot, demo bool, language string) {
+	title := i18n.Text(language, "AI Coding Plan 额度监控")
 	if demo {
 		title += " [DEMO]"
 	}
@@ -43,13 +44,13 @@ func RenderTable(w io.Writer, snaps []model.QuotaSnapshot, demo bool) {
 		} else {
 			for _, win := range s.Windows {
 				bar := progressBar(win.RemainingPct, 22)
-				resetStr := formatReset(win.ResetsAt)
+				resetStr := formatReset(win.ResetsAt, language)
 				absStr := ""
 				if win.Used != nil && win.Limit != nil {
 					absStr = fmt.Sprintf(" (%.0f/%.0f %s)", *win.Used, *win.Limit, win.Unit)
 				}
-				fmt.Fprintf(w, "   %-24s %s %5.1f%% 剩余%s  %s%s%s\n",
-					truncate(win.Label, 24), bar, win.RemainingPct, absStr, colorDim, resetStr, colorReset)
+				fmt.Fprintf(w, "   %-24s %s %5.1f%% %s%s  %s%s%s\n",
+					truncate(win.Label, 24), bar, win.RemainingPct, i18n.Text(language, "剩余"), absStr, colorDim, resetStr, colorReset)
 			}
 		}
 
@@ -92,24 +93,24 @@ func progressBar(remPct float64, width int) string {
 	return fmt.Sprintf("%s[%s%s]%s", color, strings.Repeat("█", filled), strings.Repeat("░", width-filled), colorReset)
 }
 
-func formatReset(t *time.Time) string {
+func formatReset(t *time.Time, language string) string {
 	if t == nil {
 		return ""
 	}
 	d := time.Until(*t)
 	if d <= 0 {
-		return "即将重置"
+		return i18n.Text(language, "即将重置")
 	}
 	days := int(d.Hours()) / 24
 	hours := int(d.Hours()) % 24
 	mins := int(d.Minutes()) % 60
 	if days > 0 {
-		return fmt.Sprintf("重置: %d天%d小时后", days, hours)
+		return i18n.Format(language, "重置: %d天%d小时后", days, hours)
 	}
 	if hours > 0 {
-		return fmt.Sprintf("重置: %d小时%d分后", hours, mins)
+		return i18n.Format(language, "重置: %d小时%d分后", hours, mins)
 	}
-	return fmt.Sprintf("重置: %d分钟后", mins)
+	return i18n.Format(language, "重置: %d分钟后", mins)
 }
 
 func truncate(s string, max int) string {

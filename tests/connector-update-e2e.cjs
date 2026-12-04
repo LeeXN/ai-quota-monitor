@@ -31,6 +31,10 @@ const net = require("node:net");
     await controls.locator("code").waitFor();
     assert.match(await controls.getByRole("status").innerText(),/尚未收到/);
     const extension = await controls.locator("code").innerText();
+    for (const locale of ["en", "zh_CN"]) {
+      assert.ok(fs.existsSync(path.join(extension, "_locales", locale, "messages.json")),
+        `installed connector is missing ${locale} translations`);
+    }
     const manifestPath = path.join(extension,"manifest.json");
     const manifest = JSON.parse(fs.readFileSync(manifestPath));
     assert.equal(manifest.version,env.AQM_NEW_VERSION);

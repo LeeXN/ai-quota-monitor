@@ -17,13 +17,17 @@ func TestLinuxResetLabelsKeepAccountsAndWindowsSeparate(t *testing.T) {
 		{Windows: []model.QuotaWindow{{ResetsAt: &reset}, {}}},
 		{CheckedAt: now, Windows: []model.QuotaWindow{{ResetAfterSec: 60}}},
 	}}}
-	labels := linuxResetLabels(groups, now)
+	labels := linuxResetLabels(groups, now, "zh-CN")
 	if labels[0][0][0] != "1小时30分后重置" || labels[0][0][1] != "" || labels[0][1][0] != "1分钟后重置" {
 		t.Fatalf("unexpected labels: %#v", labels)
 	}
-	updated := linuxResetLabels(groups, now.Add(time.Minute))
+	updated := linuxResetLabels(groups, now.Add(time.Minute), "zh-CN")
 	if updated[0][0][0] != "1小时29分后重置" || updated[0][1][0] != "已到重置时间" {
 		t.Fatalf("countdowns did not advance: %#v", updated)
+	}
+	english := linuxResetLabels(groups, now, "en")
+	if english[0][0][0] != "Resets in 1h 30m" || english[0][1][0] != "Resets in 1m" {
+		t.Fatalf("English countdowns: %#v", english)
 	}
 }
 

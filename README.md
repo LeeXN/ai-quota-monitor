@@ -23,50 +23,54 @@ Install Go 1.22 or later. The Go application uses the standard library. On Windo
 .\dist\ai-quota-monitor-gui.exe
 ```
 
-To try the widget with sample accounts, run `.\dist\ai-quota-monitor-gui.exe --demo`. For terminal output, use `.\dist\ai-quota-monitor.exe --cli` or `--json`. On Linux, run `bash build.sh`, then run `./dist/ai-quota-monitor-linux-amd64 --demo` (or the `arm64` binary). Linux uses a browser dashboard. The native desktop widget and Chrome/Edge connector installer are Windows features.
+To try the widget with sample accounts, run `.\dist\ai-quota-monitor-gui.exe --demo`. For terminal output, use `.\dist\ai-quota-monitor.exe --cli` or `--json`. On Linux, run `bash build.sh`, then run `./dist/ai-quota-monitor-linux-amd64 --demo` (or the `arm64` binary). The Linux widget needs Python 3 with GTK 3 introspection bindings and a graphical session. WebKit2 opens the settings window inside the app when available. Otherwise, settings open in a browser.
 
 ## Configure a source
 
-The current interface is in Chinese. Open the widget’s gear, then choose **设置 → 采集源** (Settings → Sources). Enable a source, expand its row, and choose **保存并刷新** (Save and refresh). Under **设置 → 通用** (General), you can change the refresh interval, low-quota threshold and proxy. The default refresh interval for new configurations is **10 minutes**. HTTP, HTTPS and SOCKS5 proxies are supported.
+The initial interface language is Simplified Chinese. To switch to English, open the widget’s gear, choose **设置 → 通用 → Language / 语言 → English**, then click **保存并刷新**. The choice is saved locally and applies to the dashboard, desktop widget, and terminal output. Choose **Settings → General → Language / 语言 → 简体中文** to switch back.
+
+The browser connector follows the browser's display language. User-defined source names, account names, and field labels are kept as entered. You can also set `"language": "en"` or `"language": "zh-CN"` in `config.jsonc`. A saved UI preference takes precedence.
+
+Open **Settings → Sources**, enable a source, expand its row, and choose **Save and refresh**. Under **Settings → General**, you can change the refresh interval, low-quota threshold and proxy. The default refresh interval for new configurations is **10 minutes**. HTTP, HTTPS and SOCKS5 proxies are supported.
 
 ### Gemini
 
-1. Expand **Google Gemini 桌面版** and click **安装或更新浏览器连接器**. The app prepares the extension directory and registers the local native messaging host.
+1. Expand **Google Gemini Desktop** and click **Install or update browser connector**. The app prepares the extension directory and registers the local native messaging host.
 2. In the Chrome or Edge profile where you use Gemini, open `chrome://extensions` or `edge://extensions`, enable Developer mode, choose **Load unpacked**, and select the directory shown by the app. When upgrading from connector v1.2 or earlier, click **Reload** once.
-3. Sign in to Gemini in that browser profile. Under **监控的浏览器账号**, select the accounts to display and click **保存并刷新**. The connector discovers signed-in accounts and sends their identities and quota readings to the local app. Browser login tokens stay in the browser. Used fractions are converted to **percent remaining**.
+3. Sign in to Gemini in that browser profile. Under **Monitored browser accounts**, select the accounts to display and click **Save and refresh**. The connector discovers signed-in accounts and sends their identities and quota readings to the local app. Browser login tokens stay in the browser. Used fractions are converted to **percent remaining**.
 
 ### Google Antigravity
 
 The default source reads the current login from Antigravity CLI (`agy` 1.1.11 or later). Sign in to `agy`, enable **Google Antigravity**, then refresh. You can inspect the same quota report with `agy -p /usage --output-format json`.
 
-For a second CLI account, choose **添加账号** (Add account) and save. Switch accounts in `agy`, reopen the new row, and choose **采集当前登录的 agy 账号** to capture a snapshot. Alternatively, point the row at a usage JSON file updated for that account. A captured snapshot keeps its observation time.
+For a second CLI account, choose **Add account** and save. Switch accounts in `agy`, reopen the new row, and choose **Capture the current agy account** to capture a snapshot. Alternatively, point the row at a usage JSON file updated for that account. A captured snapshot keeps its observation time.
 
 **Web collection is experimental.** Install the same browser connector, open its toolbar popup and enable Antigravity access. Refresh each signed-in account’s Antigravity tab and open **Models & Usage**. The connector reads the displayed model groups and time windows. A five-hour window that the page marks as inapplicable is shown as such.
 
 ### OpenAI Codex
 
-Sign in to Codex and enable **OpenAI GPT Codex**. The collector reads the local Codex login from `$CODEX_HOME/auth.json` or `~/.codex/auth.json` and queries the ChatGPT subscription usage endpoint. The default Windows path is `%USERPROFILE%\.codex\auth.json`. For a second account, choose **添加账号**, specify its own credential file or token environment variable, and save. For example, use a separate `CODEX_HOME` before running `codex login` for that account.
+Sign in to Codex and enable **OpenAI GPT Codex**. The collector reads the local Codex login from `$CODEX_HOME/auth.json` or `~/.codex/auth.json` and queries the ChatGPT subscription usage endpoint. The default Windows path is `%USERPROFILE%\.codex\auth.json`. For a second account, choose **Add account**, specify its own credential file or token environment variable, and save. For example, use a separate `CODEX_HOME` before running `codex login` for that account.
 
 ### DeepSeek API balance
 
-Open **设置 → 采集源 → 添加采集源** (Add source). Enter the following values, then click **保存**. The dashboard displays the result under **API 余额** (API balance).
+Open **Settings → Sources → Add source**. Enter the following values, then click **Save**. The dashboard displays the result under **API balances**.
 
 | Field | Value |
 | --- | --- |
-| Name and display type | `DeepSeek` · **API 余额** |
+| Name and display type | `DeepSeek` · **API balances** |
 | Method and URL | `GET` · `https://api.deepseek.com/user/balance` |
 | Authentication | **Bearer Token** · your DeepSeek API key |
-| Balance label | `Available balance` |
-| Amount path | `balance_infos[0].total_balance` |
-| Currency path | `balance_infos[0].currency` |
+| Balance name | `Available balance` |
+| Amount field path | `balance_infos[0].total_balance` |
+| Currency field path (optional) | `balance_infos[0].currency` |
 
-The paths above select the first currency entry. If your response contains another currency, add a balance field using the corresponding index for both the amount and the currency. To use an environment variable, leave the token blank, save the source, then enter the variable name (for example, `DEEPSEEK_API_KEY`) in the source’s **Token 环境变量** field. A token entered directly in the UI is stored in the local settings file. [DeepSeek balance response](https://api-docs.deepseek.com/api/get-user-balance/)
+The paths above select the first currency entry. If your response contains another currency, add a balance field using the corresponding index for both the amount and the currency. To use an environment variable, leave the token blank, save the source, then enter the variable name (for example, `DEEPSEEK_API_KEY`) in the source’s **Token environment variable** field. A token entered directly in the UI is stored in the local settings file. [DeepSeek balance response](https://api-docs.deepseek.com/api/get-user-balance/)
 
 ### Other HTTP sources and JSONC definitions
 
-For a subscription plan, choose **订阅额度** when adding a source. Enter the provider’s usage URL, method, authentication and any required JSON request body. Add one quota field per model or time window. Select whether the API returns **used** or **remaining**, and whether it uses percentages (0–100), fractions (0–1), or counts. For counts, supply the limit path as well. For example, a response of `{"weekly":{"used":30,"limit":100}}` maps to `weekly.used` and `weekly.limit` and displays **70% remaining**.
+For a subscription plan, choose **Subscription quotas** when adding a source. Enter the provider’s usage URL, method, authentication and any required JSON request body. Add one quota field per model or time window. Select whether the API returns **used** or **remaining**, and whether it uses percentages (0–100), fractions (0–1), or counts. For counts, supply the limit path as well. For example, a response of `{"weekly":{"used":30,"limit":100}}` maps to `weekly.used` and `weekly.limit` and displays **70% remaining**.
 
-You can also define collectors in `config.jsonc`. The app first checks for a definition file next to the executable and otherwise uses the user configuration directory. The Sources page shows the active path. To add this example, insert it into the `providers` array, replace the placeholder URL and field paths, then click **重新读取** (Reload definitions).
+You can also define collectors in `config.jsonc`. The app first checks for a definition file next to the executable and otherwise uses the user configuration directory. The Sources page shows the active path. To add this example, insert it into the `providers` array, replace the placeholder URL and field paths, then click **Reload**.
 
 ```json
 {

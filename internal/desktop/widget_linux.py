@@ -52,6 +52,7 @@ COMPACT_LABELS = (
 
 SHORT_NAMES = {
     "Google Gemini 桌面版": "Gemini",
+    "Google Gemini Desktop": "Gemini",
     "Google Antigravity": "Antigravity",
     "OpenAI GPT Codex": "Codex",
     "Anthropic Claude Code": "Claude Code",
@@ -453,7 +454,7 @@ class LinuxTray:
         props = {
             "Category": GLib.Variant("s", "ApplicationStatus"),
             "Id": GLib.Variant("s", "ai-quota-monitor"),
-            "Title": GLib.Variant("s", "AI 额度监控"),
+            "Title": GLib.Variant("s", self.widget.tr("AI 额度监控")),
             "Status": GLib.Variant("s", "Active"),
             "WindowId": GLib.Variant("u", 0),
             "IconName": GLib.Variant("s", "" if pixmap else "utilities-system-monitor"),
@@ -464,7 +465,7 @@ class LinuxTray:
             "AttentionIconName": GLib.Variant("s", ""),
             "AttentionIconPixmap": GLib.Variant("a(iiay)", []),
             "AttentionMovieName": GLib.Variant("s", ""),
-            "ToolTip": GLib.Variant("(sa(iiay)ss)", ("", [], "AI 额度监控", "点击显示或隐藏挂件")),
+            "ToolTip": GLib.Variant("(sa(iiay)ss)", ("", [], self.widget.tr("AI 额度监控"), self.widget.tr("点击显示或隐藏挂件"))),
             "ItemIsMenu": GLib.Variant("b", False),
             "Menu": GLib.Variant("o", "/MenuBar"),
         }
@@ -480,7 +481,7 @@ class LinuxTray:
         return False
 
     def _menu_items_map(self):
-        toggle_label = "显示挂件" if self.widget.settings.get("hidden") else "隐藏挂件"
+        toggle_label = self.widget.tr("显示挂件") if self.widget.settings.get("hidden") else self.widget.tr("隐藏挂件")
         return {
             1: {
                 "label": GLib.Variant("s", toggle_label),
@@ -488,12 +489,12 @@ class LinuxTray:
                 "visible": GLib.Variant("b", True),
             },
             2: {
-                "label": GLib.Variant("s", "打开设置和详情"),
+                "label": GLib.Variant("s", self.widget.tr("打开设置和详情")),
                 "enabled": GLib.Variant("b", True),
                 "visible": GLib.Variant("b", True),
             },
             3: {
-                "label": GLib.Variant("s", "立即刷新"),
+                "label": GLib.Variant("s", self.widget.tr("立即刷新")),
                 "enabled": GLib.Variant("b", True),
                 "visible": GLib.Variant("b", True),
             },
@@ -502,7 +503,7 @@ class LinuxTray:
                 "visible": GLib.Variant("b", True),
             },
             5: {
-                "label": GLib.Variant("s", "退出"),
+                "label": GLib.Variant("s", self.widget.tr("退出")),
                 "enabled": GLib.Variant("b", True),
                 "visible": GLib.Variant("b", True),
             },
@@ -585,9 +586,9 @@ class LinuxTray:
             )
             if self.icon_theme_dir:
                 self.indicator.set_icon_theme_path(self.icon_theme_dir)
-                self.indicator.set_icon_full("ai-quota-monitor", "AI 额度监控")
+                self.indicator.set_icon_full("ai-quota-monitor", self.widget.tr("AI 额度监控"))
             self.indicator.set_status(AppIndicator.IndicatorStatus.ACTIVE)
-            self.indicator.set_title("AI 额度监控")
+            self.indicator.set_title(self.widget.tr("AI 额度监控"))
             self._rebuild_appindicator_menu()
             return True
         except Exception:
@@ -606,7 +607,7 @@ class LinuxTray:
                 icon = Gtk.StatusIcon.new_from_file(self.icon_path)
             else:
                 icon = Gtk.StatusIcon.new_from_icon_name("utilities-system-monitor")
-            icon.set_tooltip_text("AI 额度监控：点击显示或隐藏，右键打开菜单")
+            icon.set_tooltip_text(self.widget.tr("AI 额度监控：点击显示或隐藏，右键打开菜单"))
             icon.connect("activate", lambda *_: self.widget.set_hidden(not self.widget.settings.get("hidden")))
             icon.connect("popup-menu", self._on_status_icon_popup)
             icon.set_visible(True)
@@ -622,22 +623,22 @@ class LinuxTray:
 
     def _build_gtk_menu(self):
         menu = Gtk.Menu()
-        toggle_label = "显示挂件" if self.widget.settings.get("hidden") else "隐藏挂件"
+        toggle_label = self.widget.tr("显示挂件") if self.widget.settings.get("hidden") else self.widget.tr("隐藏挂件")
         item_toggle = Gtk.MenuItem(label=toggle_label)
         item_toggle.connect("activate", lambda *_: self.widget.set_hidden(not self.widget.settings.get("hidden")))
         menu.append(item_toggle)
 
-        item_dash = Gtk.MenuItem(label="打开设置和详情")
+        item_dash = Gtk.MenuItem(label=self.widget.tr("打开设置和详情"))
         item_dash.connect("activate", lambda *_: self.widget.open_dashboard(self.widget.app_url))
         menu.append(item_dash)
 
-        item_ref = Gtk.MenuItem(label="立即刷新")
+        item_ref = Gtk.MenuItem(label=self.widget.tr("立即刷新"))
         item_ref.connect("activate", lambda *_: emit({"cmd": "refresh"}))
         menu.append(item_ref)
 
         menu.append(Gtk.SeparatorMenuItem())
 
-        item_quit = Gtk.MenuItem(label="退出")
+        item_quit = Gtk.MenuItem(label=self.widget.tr("退出"))
         item_quit.connect("activate", lambda *_: self.widget.quit_app())
         menu.append(item_quit)
 
@@ -645,6 +646,8 @@ class LinuxTray:
         return menu
 
     def update(self):
+        if self.status_icon is not None:
+            self.status_icon.set_tooltip_text(self.widget.tr("AI 额度监控：点击显示或隐藏，右键打开菜单"))
         if self.bus is not None and self.menu_reg_id:
             self.revision += 1
             try:
@@ -675,8 +678,9 @@ class LinuxTray:
 class DashboardWindow:
     """Standalone WebKit2 window for Settings & Details (no external browser needed)."""
 
-    def __init__(self, app_url, icon_path=""):
+    def __init__(self, app_url, icon_path="", translate=None):
         self.app_url = app_url
+        self.translate = translate or (lambda text: text)
         self.icon_path = icon_path
         self.app_origin = self._origin(app_url)
         self.win = None
@@ -692,7 +696,7 @@ class DashboardWindow:
             emit({"cmd": "open_url", "url": target_url})
             return
         if self.win is None:
-            self.win = Gtk.Window(title="AI 额度监控")
+            self.win = Gtk.Window(title=self.translate("AI 额度监控"))
             self.win.set_default_size(1100, 760)
             self.win.set_position(Gtk.WindowPosition.CENTER)
             if self.icon_path:
@@ -768,6 +772,7 @@ class QuotaWidget(Gtk.Window):
 
         self.app_url = ""
         self.groups = []
+        self.translations = {}
         self.reset_labels = []
         self.reset_widgets = []
         self.settings = {
@@ -825,10 +830,10 @@ class QuotaWidget(Gtk.Window):
             icon_box.pack_start(bar, False, False, 0)
         drag_inner.pack_start(icon_box, False, False, 0)
 
-        title_lbl = Gtk.Label(label="额度监控")
-        title_lbl.get_style_context().add_class("quota-title")
-        title_lbl.set_xalign(0)
-        drag_inner.pack_start(title_lbl, False, False, 0)
+        self.title_lbl = Gtk.Label(label="额度监控")
+        self.title_lbl.get_style_context().add_class("quota-title")
+        self.title_lbl.set_xalign(0)
+        drag_inner.pack_start(self.title_lbl, False, False, 0)
 
         self.stamp_lbl = Gtk.Label(label="")
         self.stamp_lbl.get_style_context().add_class("quota-stamp")
@@ -840,6 +845,7 @@ class QuotaWidget(Gtk.Window):
         header_box.pack_start(drag_eb, True, True, 0)
 
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        self.action_tips = []
         for icon, tip, cb in (
             ("↻", "立即刷新", lambda *_: emit({"cmd": "refresh"})),
             ("⚙", "打开设置和详情", lambda *_: self.open_dashboard(self.app_url)),
@@ -849,6 +855,7 @@ class QuotaWidget(Gtk.Window):
             btn.set_relief(Gtk.ReliefStyle.NONE)
             btn.set_focus_on_click(False)
             btn.set_tooltip_text(tip)
+            self.action_tips.append((btn, tip))
             btn.get_style_context().add_class("quota-action")
             btn.connect("clicked", cb)
             actions.pack_start(btn, False, False, 0)
@@ -918,12 +925,22 @@ class QuotaWidget(Gtk.Window):
                 return acc
         return accounts[0] if accounts else {}
 
+    def tr(self, text):
+        return self.translations.get(text, text)
+
     def apply_state(self, msg):
+        self.translations = msg.get("translations") or {}
+        self.set_title(self.tr("AI 额度监控挂件"))
+        self.title_lbl.set_text(self.tr("额度监控"))
+        for button, tip in self.action_tips:
+            button.set_tooltip_text(self.tr(tip))
+        if self.dashboard is not None and self.dashboard.win is not None:
+            self.dashboard.win.set_title(self.tr("AI 额度监控"))
         self._ensure_tray(msg)
         if msg.get("app_url"):
             self.app_url = msg["app_url"]
             if self.dashboard is None:
-                self.dashboard = DashboardWindow(self.app_url, icon_path=self.icon_path)
+                self.dashboard = DashboardWindow(self.app_url, icon_path=self.icon_path, translate=self.tr)
         self.groups = msg.get("groups") or []
         self.reset_labels = msg.get("reset_labels") or []
         incoming_settings = msg.get("settings") or {}
@@ -936,7 +953,7 @@ class QuotaWidget(Gtk.Window):
         self.refreshing = bool(msg.get("refreshing"))
 
         self._apply_theme()
-        self.stamp_lbl.set_text("更新中" if self.refreshing else self.updated)
+        self.stamp_lbl.set_text(self.tr("更新中") if self.refreshing else self.updated)
         self._rebuild_cards()
 
         if not self.positioned_once:
@@ -961,7 +978,7 @@ class QuotaWidget(Gtk.Window):
             self.list_box.remove(child)
 
         if not self.groups:
-            text = "正在读取额度…" if (self.refreshing or not self.updated) else "暂无启用的采集源"
+            text = self.tr("正在读取额度…") if (self.refreshing or not self.updated) else self.tr("暂无启用的采集源")
             lbl = Gtk.Label(label=text)
             lbl.set_xalign(0)
             lbl.set_margin_top(6)
@@ -1001,11 +1018,11 @@ class QuotaWidget(Gtk.Window):
         name_lbl.get_style_context().add_class("quota-provider")
         top_row.pack_start(name_lbl, False, False, 0)
 
-        account = snap.get("account") or "账号未识别"
+        account = snap.get("account") or self.tr("账号未识别")
         windows = snap.get("windows") or []
         extras = snap.get("extras") or []
         if snap.get("status") == "unavailable" and (windows or extras):
-            account = "旧 · " + account
+            account = self.tr("旧 · ") + account
 
         accounts = group.get("Accounts") or []
         account_index = next((i for i, account in enumerate(accounts) if account is snap), 0)
@@ -1097,7 +1114,7 @@ class QuotaWidget(Gtk.Window):
             metrics.pack_start(row, False, False, 0)
 
         if not windows and not extras:
-            msg = snap.get("message") or ("正在读取额度…" if snap.get("status") == "loading" else "暂无额度数据")
+            msg = snap.get("message") or (self.tr("正在读取额度…") if snap.get("status") == "loading" else self.tr("暂无额度数据"))
             lbl = Gtk.Label(label=msg)
             lbl.set_xalign(0)
             lbl.set_ellipsize(Pango.EllipsizeMode.END)
@@ -1173,7 +1190,7 @@ class QuotaWidget(Gtk.Window):
         if not target_url:
             return
         if self.dashboard is None:
-            self.dashboard = DashboardWindow(self.app_url or target_url, icon_path=self.icon_path)
+            self.dashboard = DashboardWindow(self.app_url or target_url, icon_path=self.icon_path, translate=self.tr)
         self.dashboard.open(target_url)
 
     def open_details(self, snap):
@@ -1204,16 +1221,16 @@ class QuotaWidget(Gtk.Window):
 
     def show_context_menu(self, event):
         menu = Gtk.Menu()
-        hide_label = "隐藏挂件" if self._has_tray() else "最小化挂件"
+        hide_label = self.tr("隐藏挂件") if self._has_tray() else self.tr("最小化挂件")
         item_hide = Gtk.MenuItem(label=hide_label)
         item_hide.connect("activate", lambda *_: self.minimize_or_hide())
         menu.append(item_hide)
 
-        item_dash = Gtk.MenuItem(label="打开设置和详情")
+        item_dash = Gtk.MenuItem(label=self.tr("打开设置和详情"))
         item_dash.connect("activate", lambda *_: self.open_dashboard(self.app_url))
         menu.append(item_dash)
 
-        item_ref = Gtk.MenuItem(label="立即刷新")
+        item_ref = Gtk.MenuItem(label=self.tr("立即刷新"))
         item_ref.connect("activate", lambda *_: emit({"cmd": "refresh"}))
         menu.append(item_ref)
 
@@ -1224,18 +1241,18 @@ class QuotaWidget(Gtk.Window):
             op_item.set_active(val == cur_op)
             op_item.connect("activate", lambda m, v=val: m.get_active() and emit({"cmd": "set_opacity", "opacity": v}))
             op_menu.append(op_item)
-        item_op = Gtk.MenuItem(label="不透明度")
+        item_op = Gtk.MenuItem(label=self.tr("不透明度"))
         item_op.set_submenu(op_menu)
         menu.append(item_op)
 
-        item_light = Gtk.CheckMenuItem(label="浅色外观")
+        item_light = Gtk.CheckMenuItem(label=self.tr("浅色外观"))
         item_light.set_active(bool(self.settings.get("light")))
         item_light.connect("toggled", lambda m: emit({"cmd": "set_light", "light": m.get_active()}))
         menu.append(item_light)
 
         menu.append(Gtk.SeparatorMenuItem())
 
-        item_quit = Gtk.MenuItem(label="退出")
+        item_quit = Gtk.MenuItem(label=self.tr("退出"))
         item_quit.connect("activate", lambda *_: self.quit_app())
         menu.append(item_quit)
 
@@ -1279,7 +1296,7 @@ def main():
     GLib.set_application_name("AI 额度监控")
     ok, _ = Gtk.init_check([])
     if not ok:
-        sys.stderr.write("无法连接到图形显示服务 (Wayland/X11)\n")
+        sys.stderr.write("无法连接到图形显示服务 / Could not connect to the display server (Wayland/X11)\n")
         sys.exit(1)
     signal.signal(signal.SIGINT, lambda *_: GLib.idle_add(Gtk.main_quit))
     signal.signal(signal.SIGTERM, lambda *_: GLib.idle_add(Gtk.main_quit))

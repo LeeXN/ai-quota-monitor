@@ -12,6 +12,7 @@ import (
 
 	"ai-quota-monitor/internal/config"
 	"ai-quota-monitor/internal/cred"
+	"ai-quota-monitor/internal/i18n"
 )
 
 type settingsView struct {
@@ -20,6 +21,7 @@ type settingsView struct {
 	TimeoutSec         int                    `json:"timeout_sec"`
 	WarnBelowPct       float64                `json:"warn_below_pct"`
 	Theme              string                 `json:"theme"`
+	Language           string                 `json:"language"`
 	ProxyURL           string                 `json:"proxy_url"`
 	ListenAddr         string                 `json:"listen_addr"`
 	OpenBrowser        bool                   `json:"open_browser"`
@@ -30,6 +32,7 @@ type providerSettingsView struct {
 	Key                  string                 `json:"key"`
 	ID                   string                 `json:"id"`
 	Name                 string                 `json:"name"`
+	DisplayName          string                 `json:"display_name"`
 	Kind                 string                 `json:"kind"`
 	DisplayType          string                 `json:"display_type"`
 	Enabled              bool                   `json:"enabled"`
@@ -61,6 +64,7 @@ func (s *Server) settingsView() settingsView {
 		TimeoutSec:         cfg.TimeoutSec,
 		WarnBelowPct:       cfg.WarnBelowPct,
 		Theme:              cfg.Theme,
+		Language:           cfg.Language,
 		ProxyURL:           cfg.ProxyURL,
 		ListenAddr:         cfg.ListenAddr,
 		OpenBrowser:        cfg.ShouldOpenBrowser(),
@@ -85,6 +89,7 @@ func (s *Server) settingsView() settingsView {
 			Key:                  key,
 			ID:                   p.ID,
 			Name:                 p.Name,
+			DisplayName:          i18n.SourceName(cfg.Language, p.Name, kind),
 			Kind:                 kind,
 			DisplayType:          p.DisplayType,
 			Enabled:              p.IsEnabled(),

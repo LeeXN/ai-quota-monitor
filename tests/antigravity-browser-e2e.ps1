@@ -6,7 +6,7 @@ if (Test-Path -LiteralPath $registryPath) { throw 'Test native host already exis
 $root = Join-Path $env:TEMP ('aqm-agy-browser-' + $PID)
 $extension = Join-Path $root 'extension'
 New-Item -ItemType Directory -Force -Path $extension | Out-Null
-Copy-Item (Join-Path $PSScriptRoot '..\internal\bridge\extension\*') $extension
+Copy-Item (Join-Path $PSScriptRoot '..\internal\bridge\extension\*') $extension -Recurse
 $background = Join-Path $extension 'background.js'
 $source = [IO.File]::ReadAllText($background).Replace('local.ai_quota_monitor.gemini',$hostName)
 [IO.File]::WriteAllText($background,$source,[Text.UTF8Encoding]::new($false))

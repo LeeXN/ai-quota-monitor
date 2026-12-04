@@ -18,6 +18,7 @@ import (
 	"ai-quota-monitor/internal/cli"
 	"ai-quota-monitor/internal/config"
 	"ai-quota-monitor/internal/desktop"
+	"ai-quota-monitor/internal/i18n"
 	"ai-quota-monitor/internal/provider"
 	"ai-quota-monitor/internal/server"
 )
@@ -31,14 +32,14 @@ func main() {
 		return
 	}
 	var (
-		configPath = flag.String("config", "", "配置文件路径（默认自动定位或创建 config.jsonc）")
-		listenAddr = flag.String("listen", "", "覆盖本地监听地址，如 127.0.0.1:18420")
-		cliMode    = flag.Bool("cli", false, "在终端输出一次彩色进度条后退出")
-		jsonMode   = flag.Bool("json", false, "以纯 JSON 输出一次额度快照（适合 Waybar/Polybar/脚本集成）")
-		demoMode   = flag.Bool("demo", false, "使用内置模拟数据预览界面，无需真实凭证")
-		noBrowser  = flag.Bool("no-browser", false, "仅启动本地 HTTP 服务，不自动弹出桌面窗口")
-		initConfig = flag.Bool("init-config", false, "生成默认 config.jsonc 模板后退出")
-		showVer    = flag.Bool("version", false, "显示版本号")
+		configPath = flag.String("config", "", "配置文件路径 / Configuration file path")
+		listenAddr = flag.String("listen", "", "监听地址 / Listen address")
+		cliMode    = flag.Bool("cli", false, "输出一次额度后退出 / Print a quota snapshot")
+		jsonMode   = flag.Bool("json", false, "输出 JSON 后退出 / Print a JSON snapshot")
+		demoMode   = flag.Bool("demo", false, "使用演示数据 / Use demo data")
+		noBrowser  = flag.Bool("no-browser", false, "仅启动本地服务 / Start the local server only")
+		initConfig = flag.Bool("init-config", false, "创建默认配置 / Create the default configuration")
+		showVer    = flag.Bool("version", false, "显示版本号 / Show version")
 	)
 	flag.Parse()
 
@@ -58,19 +59,19 @@ func main() {
 	if *initConfig {
 		created, err := config.EnsureConfigFile(cfgPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "创建配置文件失败: %v\n", err)
+			fmt.Fprintf(os.Stderr, "创建配置文件失败 / Could not create configuration: %v\n", err)
 			os.Exit(1)
 		}
 		if created {
-			fmt.Printf("已生成默认配置文件: %s\n", cfgPath)
+			fmt.Printf("已生成默认配置文件 / Created default configuration: %s\n", cfgPath)
 		} else {
-			fmt.Printf("配置文件已存在: %s\n", cfgPath)
+			fmt.Printf("配置文件已存在 / Configuration already exists: %s\n", cfgPath)
 		}
 		return
 	}
 
 	if _, err := config.EnsureConfigFile(cfgPath); err != nil {
-		fmt.Fprintf(os.Stderr, "警告: 自动初始化配置文件失败 (%v)\n", err)
+		fmt.Fprintf(os.Stderr, "警告 / Warning: 自动初始化配置文件失败 / Could not initialize configuration (%v)\n", err)
 	}
 
 	cfg, _, err := config.Load(cfgPath)
@@ -79,14 +80,14 @@ func main() {
 			cfg = &config.Config{}
 			config.ApplyDefaults(cfg)
 		} else {
-			fmt.Fprintf(os.Stderr, "加载配置失败 (%s): %v\n", cfgPath, err)
+			fmt.Fprintf(os.Stderr, "加载配置失败 / Could not load configuration (%s): %v\n", cfgPath, err)
 			os.Exit(1)
 		}
 	}
 
 	settings, err := config.LoadSettings(cfgPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "加载个人设置失败: %v\n", err)
+		fmt.Fprintf(os.Stderr, "%s: %v\n", i18n.Text(cfg.Language, "加载个人设置失败"), err)
 		os.Exit(1)
 	}
 	cfg = settings.Apply(cfg)
@@ -109,13 +110,13 @@ func main() {
 			_ = enc.Encode(snaps)
 			return
 		}
-		cli.RenderTable(os.Stdout, snaps, *demoMode)
+		cli.RenderTable(os.Stdout, snaps, *demoMode, cfg.Language)
 		return
 	}
 	if !*demoMode && !*noBrowser {
 		if executable, err := os.Executable(); err == nil {
 			if _, err := bridge.UpgradeIfInstalled(executable); err != nil {
-				fmt.Fprintf(os.Stderr, "更新 Gemini 连接器失败: %v\n", err)
+				fmt.Fprintf(os.Stderr, "%s: %v\n", i18n.Text(cfg.Language, "更新 Gemini 连接器失败"), err)
 			}
 		}
 	}
@@ -126,7 +127,7 @@ func main() {
 		// Fallback to random port if default port is occupied
 		ln, err = net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "无法监听本地端口: %v\n", err)
+			fmt.Fprintf(os.Stderr, "%s: %v\n", i18n.Text(cfg.Language, "无法监听本地端口"), err)
 			os.Exit(1)
 		}
 	}
@@ -140,13 +141,13 @@ func main() {
 
 	engine.StartRefresh()
 
-	fmt.Printf("AI Coding Plan 额度监控已启动: %s\n", appURL)
-	fmt.Printf("配置文件: %s\n", cfgPath)
-	fmt.Println("按 Ctrl+C 退出。")
+	fmt.Printf("%s: %s\n", i18n.Text(cfg.Language, "AI Coding Plan 额度监控已启动"), appURL)
+	fmt.Printf("%s: %s\n", i18n.Text(cfg.Language, "配置文件"), cfgPath)
+	fmt.Println(i18n.Text(cfg.Language, "按 Ctrl+C 退出。"))
 
 	go func() {
 		if err := httpServer.Serve(ln); err != nil && err != http.ErrServerClosed {
-			fmt.Fprintf(os.Stderr, "HTTP 服务异常退出: %v\n", err)
+			fmt.Fprintf(os.Stderr, "%s: %v\n", i18n.Text(cfg.Language, "HTTP 服务异常退出"), err)
 			os.Exit(1)
 		}
 	}()
@@ -156,7 +157,7 @@ func main() {
 	defer stop()
 	if !*noBrowser && desktop.SupportsWidget() {
 		if err := desktop.RunWidget(stopCtx, appURL, cfgPath, engine, !cfg.ShouldOpenBrowser()); err != nil {
-			fmt.Fprintf(os.Stderr, "启动桌面挂件失败: %v\n", err)
+			fmt.Fprintf(os.Stderr, "%s: %v\n", i18n.Text(cfg.Language, "启动桌面挂件失败"), err)
 			if cfg.ShouldOpenBrowser() {
 				_ = desktop.OpenAppWindow(appURL)
 			}

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"ai-quota-monitor/internal/bridge"
+	"ai-quota-monitor/internal/i18n"
 	"ai-quota-monitor/internal/model"
 	"ai-quota-monitor/internal/provider"
 )
@@ -59,18 +60,20 @@ func SupportsWidget() bool {
 }
 
 type linuxWidgetMessage struct {
-	Type         string         `json:"type"`
-	AppURL       string         `json:"app_url,omitempty"`
-	IconPath     string         `json:"icon_path,omitempty"`
-	IconThemeDir string         `json:"icon_theme_dir,omitempty"`
-	IconARGB     string         `json:"icon_argb,omitempty"`
-	IconSize     int            `json:"icon_size,omitempty"`
-	Groups       []widgetGroup  `json:"groups,omitempty"`
-	ResetLabels  [][][]string   `json:"reset_labels,omitempty"`
-	Settings     widgetSettings `json:"settings"`
-	WarnBelow    float64        `json:"warn_below"`
-	Updated      string         `json:"updated,omitempty"`
-	Refreshing   bool           `json:"refreshing"`
+	Type         string            `json:"type"`
+	AppURL       string            `json:"app_url,omitempty"`
+	IconPath     string            `json:"icon_path,omitempty"`
+	IconThemeDir string            `json:"icon_theme_dir,omitempty"`
+	IconARGB     string            `json:"icon_argb,omitempty"`
+	IconSize     int               `json:"icon_size,omitempty"`
+	Groups       []widgetGroup     `json:"groups,omitempty"`
+	ResetLabels  [][][]string      `json:"reset_labels,omitempty"`
+	Language     string            `json:"language,omitempty"`
+	Translations map[string]string `json:"translations,omitempty"`
+	Settings     widgetSettings    `json:"settings"`
+	WarnBelow    float64           `json:"warn_below"`
+	Updated      string            `json:"updated,omitempty"`
+	Refreshing   bool              `json:"refreshing"`
 }
 
 func xdgDataHome() string {
@@ -143,7 +146,7 @@ type linuxWidgetCommand struct {
 func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.Engine, initiallyHidden bool) error {
 	py, err := exec.LookPath("python3")
 	if err != nil {
-		return fmt.Errorf("未找到 python3: %w", err)
+		return fmt.Errorf("%s: %w", i18n.Text(engine.Language(), "未找到 python3"), err)
 	}
 	settings := readWidgetSettings(configPath)
 	if settings.Accounts == nil {
@@ -156,17 +159,17 @@ func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.
 	cmd := exec.Command(py, "-u", "-c", linuxWidgetScript)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return fmt.Errorf("创建挂件输入管道失败: %w", err)
+		return fmt.Errorf("%s: %w", i18n.Text(engine.Language(), "创建挂件输入管道失败"), err)
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return fmt.Errorf("创建挂件输出管道失败: %w", err)
+		return fmt.Errorf("%s: %w", i18n.Text(engine.Language(), "创建挂件输出管道失败"), err)
 	}
 	var stderrBuf bytes.Buffer
 	cmd.Stderr = &stderrBuf
 
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("启动 Linux 桌面挂件失败: %w", err)
+		return fmt.Errorf("%s: %w", i18n.Text(engine.Language(), "启动 Linux 桌面挂件失败"), err)
 	}
 
 	var writeMu sync.Mutex
@@ -189,6 +192,7 @@ func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.
 		stateMu         sync.Mutex
 		lastGroups      []widgetGroup
 		lastResetLabels [][][]string
+		lastLanguage    string
 		lastUpdated     time.Time
 		lastRefreshing  bool
 		bridgeRevision  time.Time
@@ -214,15 +218,17 @@ func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.
 		snaps, updated, refreshing := engine.Snapshot()
 		groups := widgetGroups(snaps)
 		warnBelow := engine.WarningThreshold()
-		resetLabels := linuxResetLabels(groups, time.Now())
+		language := engine.Language()
+		resetLabels := linuxResetLabels(groups, time.Now(), language)
 
 		stateMu.Lock()
-		changed := force || !reflect.DeepEqual(groups, lastGroups) || lastUpdated != updated || lastRefreshing != refreshing
+		changed := force || !reflect.DeepEqual(groups, lastGroups) || lastUpdated != updated || lastRefreshing != refreshing || lastLanguage != language
 		resetsChanged := !reflect.DeepEqual(resetLabels, lastResetLabels)
 		if changed {
 			lastGroups = groups
 			lastUpdated = updated
 			lastRefreshing = refreshing
+			lastLanguage = language
 		}
 		if changed || resetsChanged {
 			lastResetLabels = resetLabels
@@ -239,17 +245,21 @@ func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.
 		}
 		stamp := ""
 		if !updated.IsZero() {
-			stamp = updated.Local().Format("15:04 更新")
+			stamp = i18n.Format(language, "%s 更新", updated.Local().Format("15:04"))
 		}
 		msg := linuxWidgetMessage{
 			Type:        "state",
 			AppURL:      appURL,
 			Groups:      stripRawResponses(groups),
 			ResetLabels: resetLabels,
+			Language:    language,
 			Settings:    settingsCopy,
 			WarnBelow:   warnBelow,
 			Updated:     stamp,
 			Refreshing:  refreshing,
+		}
+		if language == "en" {
+			msg.Translations = i18n.Catalog()
 		}
 		if !iconSent {
 			msg.IconPath = iconPath
@@ -306,9 +316,9 @@ func RunWidget(ctx context.Context, appURL, configPath string, engine *provider.
 			if waitErr != nil {
 				detail := strings.TrimSpace(stderrBuf.String())
 				if detail != "" {
-					return fmt.Errorf("Linux 桌面挂件异常退出: %v (%s)", waitErr, detail)
+					return fmt.Errorf("%s: %v (%s)", i18n.Text(engine.Language(), "Linux 桌面挂件异常退出"), waitErr, detail)
 				}
-				return fmt.Errorf("Linux 桌面挂件异常退出: %w", waitErr)
+				return fmt.Errorf("%s: %w", i18n.Text(engine.Language(), "Linux 桌面挂件异常退出"), waitErr)
 			}
 			return nil
 
@@ -395,7 +405,7 @@ func stripRawResponses(groups []widgetGroup) []widgetGroup {
 	return out
 }
 
-func linuxResetLabels(groups []widgetGroup, now time.Time) [][][]string {
+func linuxResetLabels(groups []widgetGroup, now time.Time, language string) [][][]string {
 	labels := make([][][]string, len(groups))
 	for i, group := range groups {
 		labels[i] = make([][]string, len(group.Accounts))
@@ -404,7 +414,7 @@ func linuxResetLabels(groups []widgetGroup, now time.Time) [][][]string {
 				if k == 4 {
 					break
 				}
-				labels[i][j] = append(labels[i][j], widgetResetText(window, account.CheckedAt, now))
+				labels[i][j] = append(labels[i][j], widgetResetText(window, account.CheckedAt, now, language))
 			}
 		}
 	}

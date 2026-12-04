@@ -1,0 +1,32 @@
+{
+  "extensionName": {
+    "message": "AI 额度监控浏览器连接器"
+  },
+  "extensionDescription": {
+    "message": "将已登录页面的额度发送到本机额度监控程序。"
+  },
+  "popupTitle": {
+    "message": "AI 额度监控"
+  },
+  "popupDescription": {
+    "message": "启用后，刷新各账号的 Antigravity 页面并打开 Models & Usage 面板，即可同步显示的额度。网页登录状态保留在浏览器。"
+  },
+  "enable": {
+    "message": "启用 Antigravity 网页采集"
+  },
+  "reenable": {
+    "message": "重新启用网页采集"
+  },
+  "enabled": {
+    "message": "已启用。请刷新各账号页面并打开 Models & Usage。"
+  },
+  "permissionRequired": {
+    "message": "需允许读取 Antigravity 网页中显示的额度。"
+  },
+  "permissionDenied": {
+    "message": "未授权网页读取。"
+  },
+  "enableFailed": {
+    "message": "启用失败，请重新加载扩展后重试。"
+  }
+}

@@ -8,12 +8,13 @@ import (
 	"path/filepath"
 	"time"
 
+	"ai-quota-monitor/internal/i18n"
 	"ai-quota-monitor/internal/model"
 )
 
 // widgetResetText formats the reset deadline using the snapshot's observation
 // time when a provider supplies only a relative duration.
-func widgetResetText(window model.QuotaWindow, checkedAt, now time.Time) string {
+func widgetResetText(window model.QuotaWindow, checkedAt, now time.Time, language string) string {
 	var reset time.Time
 	if window.ResetsAt != nil && !window.ResetsAt.IsZero() {
 		reset = *window.ResetsAt
@@ -25,7 +26,7 @@ func widgetResetText(window model.QuotaWindow, checkedAt, now time.Time) string 
 
 	remaining := reset.Sub(now)
 	if remaining <= 0 {
-		return "已到重置时间"
+		return i18n.Text(language, "已到重置时间")
 	}
 	minutes := int64(remaining / time.Minute)
 	if remaining%time.Minute != 0 {
@@ -34,17 +35,17 @@ func widgetResetText(window model.QuotaWindow, checkedAt, now time.Time) string 
 	if minutes >= 24*60 {
 		hours := (minutes + 59) / 60
 		if hours%24 == 0 {
-			return fmt.Sprintf("%d天后重置", hours/24)
+			return i18n.Format(language, "%d天后重置", hours/24)
 		}
-		return fmt.Sprintf("%d天%d小时后重置", hours/24, hours%24)
+		return i18n.Format(language, "%d天%d小时后重置", hours/24, hours%24)
 	}
 	if minutes >= 60 {
 		if minutes%60 == 0 {
-			return fmt.Sprintf("%d小时后重置", minutes/60)
+			return i18n.Format(language, "%d小时后重置", minutes/60)
 		}
-		return fmt.Sprintf("%d小时%d分后重置", minutes/60, minutes%60)
+		return i18n.Format(language, "%d小时%d分后重置", minutes/60, minutes%60)
 	}
-	return fmt.Sprintf("%d分钟后重置", minutes)
+	return i18n.Format(language, "%d分钟后重置", minutes)
 }
 
 type widgetSettings struct {

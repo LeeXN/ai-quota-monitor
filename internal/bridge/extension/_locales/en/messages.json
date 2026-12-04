@@ -1,0 +1,32 @@
+{
+  "extensionName": {
+    "message": "AI Quota Monitor"
+  },
+  "extensionDescription": {
+    "message": "Send quota readings from signed-in pages to your local quota monitor."
+  },
+  "popupTitle": {
+    "message": "AI Quota Monitor"
+  },
+  "popupDescription": {
+    "message": "After enabling, refresh each Antigravity account page and open Models & Usage to sync its displayed quotas. Your login stays in the browser."
+  },
+  "enable": {
+    "message": "Enable Antigravity web collection"
+  },
+  "reenable": {
+    "message": "Re-enable web collection"
+  },
+  "enabled": {
+    "message": "Enabled. Refresh each account page and open Models & Usage."
+  },
+  "permissionRequired": {
+    "message": "Allow access to the quotas displayed on Antigravity pages."
+  },
+  "permissionDenied": {
+    "message": "Page access was not granted."
+  },
+  "enableFailed": {
+    "message": "Could not enable collection. Reload the extension and try again."
+  }
+}

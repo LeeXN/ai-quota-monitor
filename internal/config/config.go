@@ -21,7 +21,8 @@ type Config struct {
 	WarnBelowPct       float64          `json:"warn_below_pct"`       // Remaining % threshold for warning badge (default 20)
 	ProxyURL           string           `json:"proxy_url,omitempty"`  // Optional HTTP/SOCKS5 proxy, e.g. "http://127.0.0.1:7890"
 	OpenBrowser        *bool            `json:"open_browser,omitempty"`
-	Theme              string           `json:"theme,omitempty"` // "dark" | "light" | "system"
+	Theme              string           `json:"theme,omitempty"`    // "dark" | "light" | "system"
+	Language           string           `json:"language,omitempty"` // "zh-CN" | "en"
 	Providers          []ProviderConfig `json:"providers"`
 }
 
@@ -277,6 +278,9 @@ func ApplyDefaults(cfg *Config) {
 	if cfg.Theme == "" {
 		cfg.Theme = "dark"
 	}
+	if cfg.Language != "en" {
+		cfg.Language = "zh-CN"
+	}
 	for i := range cfg.Providers {
 		if cfg.Providers[i].ID == "" {
 			cfg.Providers[i].ID = fmt.Sprintf("provider-%d", i+1)
@@ -302,6 +306,8 @@ func DefaultConfigTemplate() string {
   // 可选全局代理，如 "http://127.0.0.1:7890" 或 "socks5://127.0.0.1:1080"；留空则自动读取系统环境变量 HTTP_PROXY/HTTPS_PROXY
   "proxy_url": "",
   "theme": "dark",
+  // 界面语言 / Interface language: "zh-CN" or "en"
+  "language": "zh-CN",
 
   "providers": [
     {
